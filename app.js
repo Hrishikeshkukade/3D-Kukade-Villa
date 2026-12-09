@@ -1,0 +1,1382 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import * as L from './layout.js';
+import { MeshBVH } from 'three-mesh-bvh';
+import { applyTheme, M } from './mats.js';
+import { buildHouse, groundHeight, roomAt, mergeByMaterial } from './house.js';
+import { attachExtras } from './extras.js';
+import { buildSite, colliders as streetColliders } from './site.js';
+import { nightWindowGlow } from './glow.js';
+import { startAmbience } from './audio.js';
+import { TOUR_SCRIPT } from './tour-script.js';
+import { formatLabel } from './measure.js';
+import { sunTint } from './seasons.js';
+
+const $ = (id) => document.getElementById(id);
+const lv = L.levelY;
+const isTouch = matchMedia('(pointer: coarse)').matches;
+const CENTER = new THREE.Vector3(6.4, 0, 7.6);
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.9;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+$('app').appendChild(renderer.domElement);
+renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  const t = document.getElementById('toast'); t.textContent = 'The graphics card was reset. Reloading…'; t.classList.add('show');
+  setTimeout(() => location.reload(), 1500);
+});
+const labelRenderer = new CSS2DRenderer({ element: $('labels') });
+labelRenderer.setSize(innerWidth, innerHeight);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 600);
+camera.rotation.order = 'YXZ';
+const ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 200);
+let activeCam = camera;
+
+// sky + lights
+const skyU = { top: { value: new THREE.Color('#3d7cc9') }, hor: { value: new THREE.Color('#d6e6f3') }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color('#fff2d8') } };
+const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
+  vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vD;
+    void main(){ float h = clamp(vD.y, 0.0, 1.0); vec3 c = mix(hor, top, pow(h, 0.55));
+      float s = max(dot(normalize(vD), normalize(sunDir)), 0.0); c += sunCol * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.18);
+      if (vD.y < 0.0) c = hor * 0.85; gl_FragColor = vec4(c, 1.0);
+      #include <colorspace_fragment>
+    }`,
+}));
+sky.renderOrder = -1; scene.add(sky);
+const SKY = { dayT: new THREE.Color('#3d7cc9'), dayH: new THREE.Color('#d6e6f3'), setT: new THREE.Color('#4a5f9a'), setH: new THREE.Color('#f3a868'), nT: new THREE.Color('#050b18'), nH: new THREE.Color('#1b2742') };
+const hemi = new THREE.HemisphereLight('#dfe8f2', '#8a7a66', 0.9); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#fff4e0', 3); sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.02; sun.shadow.radius = 3;
+Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 120 });
+sun.target.position.copy(CENTER).setY(6); scene.add(sun, sun.target);
+const POOL = [];
+const photoLights = [];
+for (let i = 0; i < 8; i++) { const p = new THREE.PointLight('#ffd9a8', 0, 7, 2); p.castShadow = false; scene.add(p); POOL.push(p); }
+
+// ---------- build ----------
+const state = { view: 'walk', floor: 1, isolate: false, theme: 'minimal', time: 10, started: false, tour: null };
+applyTheme(L.THEMES[state.theme]);
+const house = buildHouse();
+attachExtras(THREE, scene);
+const site = buildSite(THREE, scene);
+scene.add(site.group);
+// Road, median, and neighbour walls come from the exported list. Trees and cars stay on the buildSite return.
+const siteColliders = [...streetColliders, ...(site.colliders || []).filter((c) => !streetColliders.includes(c))];
+house.levels.forEach((g) => scene.add(g));
+scene.add(house.site);
+const lampMats = new Set(), allMats = new Set();
+let envFactor = 1;
+let FURN = { groups: [], colliders: [], lamps: [] };
+let furnitureMod = null;
+
+function collectLampMats(root) {
+  root.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.userData.isLamp) lampMats.add(m); if ('envMapIntensity' in m && !m.userData.envSet) { m.userData.envBase = m.transparent ? 1.2 : 0.35; m.envMapIntensity = m.userData.envBase * envFactor; m.userData.envSet = true; allMats.add(m); } }); });
+}
+collectLampMats(scene);
+
+async function loadFurniture() {
+  try { furnitureMod = furnitureMod || (await import('./furniture.js')); } catch (e) { console.error('furniture failed to load', e); return; }
+  const disposed = new Set();
+  FURN.groups.forEach((g) => { g.traverse((o) => { if (o.isMesh && !disposed.has(o.geometry)) { disposed.add(o.geometry); o.geometry.dispose(); } }); g.parent && g.parent.remove(g); });
+  FURN = { groups: [], colliders: [], lamps: [] };
+  try {
+    const flat = furnitureMod.buildFurniture(THREE, L, state.theme);
+    mergeByMaterial(flat.group);
+    for (const n of L.LEVELS.flatFloors) {
+      const g = n === 1 ? flat.group : flat.group.clone();
+      g.position.y = lv(n); house.levels[n].add(g); FURN.groups.push(g);
+      for (const c of flat.colliders) FURN.colliders.push({ ...c, y0: c.y0 + lv(n), y1: c.y1 + lv(n) });
+      for (const l of flat.lamps) FURN.lamps.push({ ...l, y: l.y + lv(n), level: n });
+    }
+    const gr = furnitureMod.buildGround(THREE, L, state.theme);
+    mergeByMaterial(gr.group); house.levels[0].add(gr.group); FURN.groups.push(gr.group);
+    FURN.colliders.push(...gr.colliders);
+    FURN.lamps.push(...gr.lamps.map((l) => ({ ...l, level: 0 })));
+  } catch (e) { console.error('furniture build error', e); }
+  collectLampMats(scene);
+  allColliders = [...house.colliders, ...FURN.colliders, ...siteColliders];
+  allLamps = [...house.lamps, ...FURN.lamps];
+  setTime(state.time); renderer.shadowMap.needsUpdate = true;
+}
+let allColliders = [...house.colliders, ...siteColliders];
+let allLamps = [...house.lamps];
+
+// ---------- time of day ----------
+const cWarm = new THREE.Color('#ffb070'), seasonSun = new THREE.Color(), tmpC = new THREE.Color();
+let lampsOn = false;
+// Ahilyanagar: summer Mar–May, monsoon Jun–Sep, winter the rest of the year.
+function seasonKey(date = new Date()) {
+  const m = date.getMonth();
+  if (m >= 2 && m <= 4) return 'summer';
+  if (m >= 5 && m <= 8) return 'monsoon';
+  return 'winter';
+}
+function setTime(t) {
+  state.time = t;
+  const h = Math.floor(t), m = Math.round((t - h) * 60);
+  $('timeLbl').textContent = `${String(h).padStart(2, '0')}:${String(m === 60 ? 0 : m).padStart(2, '0')}`;
+  const day = (t - 6) / 13; // 6:00 → 19:00
+  const el = Math.sin(Math.PI * Math.min(Math.max(day, 0), 1)) * THREE.MathUtils.degToRad(62);
+  const az = Math.PI * 0.15 + day * Math.PI * 0.85;
+  const dir = new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
+  const night = t >= 19.1 || t < 6.2;
+  const k = Math.max(0, Math.sin(el));
+  sun.position.copy(CENTER).setY(6).addScaledVector(dir, 50);
+  sun.intensity = night ? 0 : 0.6 + 3.2 * Math.pow(k, 0.6);
+  seasonSun.set(sunTint[seasonKey()]);
+  tmpC.copy(cWarm).lerp(seasonSun, Math.min(1, k * 2)); sun.color.copy(tmpC);
+  skyU.sunDir.value.copy(dir);
+  const warm = 1 - Math.min(1, k * 2.2);
+  if (night) { skyU.top.value.copy(SKY.nT); skyU.hor.value.copy(SKY.nH); skyU.sunCol.value.set('#000000'); }
+  else { skyU.top.value.copy(SKY.dayT).lerp(SKY.setT, warm); skyU.hor.value.copy(SKY.dayH).lerp(SKY.setH, warm); skyU.sunCol.value.copy(tmpC); }
+  hemi.intensity = night ? 0.16 : 0.3 + 0.7 * k;
+  hemi.color.set(night ? '#3a4a70' : '#dfe8f2');
+  renderer.toneMappingExposure = night ? 1.3 : 0.75 + 0.2 * k;
+  envFactor = night ? 0.12 : 0.35 + 0.65 * Math.min(1, k * 1.6);
+  allMats.forEach((mm) => (mm.envMapIntensity = mm.userData.envBase * envFactor));
+  lampsOn = t >= 17.6 || t < 6.8;
+  { bloom.strength = night ? 0.7 : lampsOn ? 0.45 : 0.25; bloom.threshold = night ? 0.9 : 1.35; }
+  const em = lampsOn ? (night ? 3.0 : 2.0) : 0.05;
+  // Sign and jali carry an emissive map of their artwork. That is not a lamp, and the path tracer
+  // would treat a boosted emissiveIntensity as an area light.
+  lampMats.forEach((mm) => { if (!(mm.map && mm.emissiveMap)) mm.emissiveIntensity = em; });
+  const win = M.glass();
+  win.emissive.set('#ffd2a8');
+  win.emissiveIntensity = nightWindowGlow(t) * 2.4;
+  renderer.shadowMap.needsUpdate = true;
+  assignPool(true);
+}
+
+// point-light pool: nearest lamps on the relevant level
+let poolTimer = 0;
+function assignPool(force) {
+  const lvl = state.view === 'walk' || state.tour ? playerLevel() : state.floor === 'all' ? 1 : state.floor;
+  const ref = state.view === 'walk' || state.tour ? camera.position : new THREE.Vector3(CENTER.x, lv(Math.min(lvl, 4)) + 1.5, CENTER.z);
+  const cands = allLamps.filter((l) => l.level === lvl).map((l) => ({ l, d: (l.x - ref.x) ** 2 + (l.y - ref.y) ** 2 + (l.z - ref.z) ** 2 })).sort((a, b) => a.d - b.d);
+  POOL.forEach((p, i) => {
+    const c = cands[i];
+    if (!lampsOn || !c) { p.intensity = 0; return; }
+    p.position.set(c.l.x, c.l.y - 0.05, c.l.z);
+    p.color.set(c.l.color || '#ffd9a8');
+    p.intensity = c.l.type === 'lamp' ? 2.2 : c.l.type === 'pendant' ? 3.0 : 2.4;
+    p.distance = c.l.type === 'lamp' ? 4 : 6;
+  });
+}
+
+// ---------- player / walk ----------
+const player = { x: 6.4, z: -4.6, feet: -0.3, yaw: Math.PI, pitch: 0.18, vx: 0, vz: 0 };
+const keys = {};
+const levelOf = (feet) => (feet < 2.5 ? 0 : Math.max(1, Math.min(4, Math.round((feet - 4.05) / 3.3) + 1)));
+function playerLevel() { return levelOf(player.feet); }
+function blocked(x, z, feet) {
+  const r = 0.22, ya = feet + 0.35, yb = feet + 1.75;
+  for (const c of allColliders) {
+    if (c.y1 < ya || c.y0 > yb) continue;
+    const nx = Math.max(c.x0, Math.min(x, c.x1)), nz = Math.max(c.z0, Math.min(z, c.z1));
+    if ((nx - x) ** 2 + (nz - z) ** 2 < r * r) return true;
+  }
+  return false;
+}
+// Zebra on the east road (site.js): stripes x 3.4–9.4, centred z −8.15, 8.4 m long.
+function onCrosswalk(x, z) {
+  return x >= 3.15 && x <= 9.65 && z <= -3.85 && z >= -12.5;
+}
+// Inside the block, the first-floor soffit is 3.90. Road height there is under the slab.
+function underStiltSlab(x, z, feet) {
+  return feet < 0.4 && x > 0.9 && x < 12.5 && z > 1.55 && z < 15.05;
+}
+function tryMove(nx, nz) {
+  if (onCrosswalk(nx, nz)) return false;
+  const h = groundHeight(nx, nz, player.feet);
+  if (h == null || h - player.feet > 0.5 || player.feet - h > 1.2) return false;
+  if (underStiltSlab(nx, nz, h)) return false;
+  if (blocked(nx, nz, Math.max(h, player.feet))) return false;
+  player.x = nx; player.z = nz; player.targetFeet = h; return true;
+}
+function resetPlayer() {
+  // Forecourt in front of the steps, off the zebra (spawn used to be z −4.6, on the stripes).
+  const z = -2.2;
+  const feet = groundHeight(6.4, z, 0);
+  const h = feet == null || feet < -0.2 ? 0 : feet;
+  Object.assign(player, { x: 6.4, z, feet: h, targetFeet: h, yaw: Math.PI, pitch: 0.12, vx: 0, vz: 0 });
+}
+resetPlayer();
+let lastRoom = null, toastT = 0;
+function updateWalk(dt) {
+  let fx = 0, fz = 0;
+  if (keys.KeyW || keys.ArrowUp) fz += 1; if (keys.KeyS || keys.ArrowDown) fz -= 1;
+  if (keys.KeyA || keys.ArrowLeft) fx -= 1; if (keys.KeyD || keys.ArrowRight) fx += 1;
+  fx += joy.x; fz += -joy.y;
+  const len = Math.hypot(fx, fz); if (len > 1) { fx /= len; fz /= len; }
+  const speed = keys.ShiftLeft || keys.ShiftRight ? 2.8 : 1.4;
+  const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
+  // forward = -z rotated by yaw
+  const tx = (-sy * fz + cy * fx) * speed, tz = (-cy * fz - sy * fx) * speed;
+  const a = 1 - Math.exp(-dt * 10);
+  player.vx += (tx - player.vx) * a; player.vz += (tz - player.vz) * a;
+  const dx = player.vx * dt, dz = player.vz * dt;
+  if (Math.abs(dx) > 1e-5 && !tryMove(player.x + dx, player.z)) player.vx = 0;
+  if (Math.abs(dz) > 1e-5 && !tryMove(player.x, player.z + dz)) player.vz = 0;
+  if (player.targetFeet == null) player.targetFeet = groundHeight(player.x, player.z, player.feet) ?? player.feet;
+  player.feet += (player.targetFeet - player.feet) * Math.min(1, dt * 12);
+  const bob = Math.hypot(player.vx, player.vz) > 0.2 ? Math.sin(performance.now() / 160) * 0.012 : 0;
+  camera.position.set(player.x, player.feet + 1.6 + bob, player.z);
+  camera.rotation.set(player.pitch, player.yaw, 0);
+  if (state.started && !state.tour && playerLevel() !== state.floor) { state.floor = playerLevel(); syncFloorChips(); }
+  // room toast
+  const rn = roomAt(player.x, player.z, player.feet);
+  if (rn && rn !== lastRoom) { lastRoom = rn; showToast(rn); }
+}
+function showToast(text) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800); }
+
+// mouse look (pointer lock, fallback drag)
+let dragging = false, lastX = 0, lastY = 0;
+const look = (dx, dy, s = 0.0024) => { player.yaw -= dx * s; player.pitch = Math.max(-1.3, Math.min(1.3, player.pitch - dy * s)); };
+renderer.domElement.addEventListener('click', () => { if (state.view === 'walk' && !state.tour && !isTouch && state.started) renderer.domElement.requestPointerLock?.(); });
+document.addEventListener('mousemove', (e) => {
+  if (state.view !== 'walk' || state.tour) return;
+  if (document.pointerLockElement === renderer.domElement) look(e.movementX, e.movementY);
+  else if (dragging) { look(e.clientX - lastX, e.clientY - lastY, 0.004); lastX = e.clientX; lastY = e.clientY; }
+});
+renderer.domElement.addEventListener('mousedown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+addEventListener('mouseup', () => (dragging = false));
+document.addEventListener('pointerlockchange', updateHint);
+addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'Space' && state.tour) togglePause(); });
+addEventListener('keyup', (e) => (keys[e.code] = false));
+addEventListener('blur', () => Object.keys(keys).forEach((k) => (keys[k] = false)));
+
+// touch: joystick (left) + look (right)
+const joy = { x: 0, y: 0, id: null, cx: 0, cy: 0 };
+const jEl = $('joy'), jKnob = $('joyKnob');
+jEl.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; const r = jEl.getBoundingClientRect(); joy.id = t.identifier; joy.cx = r.left + r.width / 2; joy.cy = r.top + r.height / 2; e.preventDefault(); }, { passive: false });
+let lookTouch = null;
+renderer.domElement.addEventListener('touchstart', (e) => { for (const t of e.changedTouches) if (lookTouch == null) { lookTouch = { id: t.identifier, x: t.clientX, y: t.clientY }; } }, { passive: true });
+addEventListener('touchmove', (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joy.id) {
+      let dx = t.clientX - joy.cx, dy = t.clientY - joy.cy; const d = Math.hypot(dx, dy), m = 45;
+      if (d > m) { dx *= m / d; dy *= m / d; }
+      joy.x = dx / m; joy.y = dy / m; jKnob.style.transform = `translate(${dx}px,${dy}px)`;
+    } else if (lookTouch && t.identifier === lookTouch.id && state.view === 'walk' && !state.tour) {
+      look(t.clientX - lookTouch.x, t.clientY - lookTouch.y, 0.005); lookTouch.x = t.clientX; lookTouch.y = t.clientY;
+    }
+  }
+}, { passive: true });
+addEventListener('touchend', (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joy.id) { joy.id = null; joy.x = joy.y = 0; jKnob.style.transform = ''; }
+    if (lookTouch && t.identifier === lookTouch.id) lookTouch = null;
+  }
+});
+
+// ---------- orbit / plan ----------
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true; orbit.dampingFactor = 0.08; orbit.maxPolarAngle = Math.PI * 0.49; orbit.minDistance = 6; orbit.maxDistance = 120; orbit.enabled = false;
+const orbitO = new OrbitControls(ortho, renderer.domElement);
+orbitO.enableRotate = false; orbitO.enableDamping = true; orbitO.screenSpacePanning = true; orbitO.enabled = false;
+orbitO.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+orbitO.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+
+function floorTop() { return state.floor === 'all' ? 4 : state.floor; }
+function applyFloorVisibility() {
+  const walk = state.view === 'walk' || state.tour?.inside;
+  house.levels.forEach((g, n) => {
+    if (walk) { g.visible = true; return; }
+    const k = floorTop();
+    g.visible = state.floor === 'all' ? true : state.isolate ? n === k : n <= k;
+  });
+  labels.forEach((o) => (o.visible = state.view === 'plan' && !state.tour && state.floor !== 'all' && o.userData.level === state.floor));
+  $('labels').style.display = state.view === 'plan' && !state.tour ? '' : 'none';
+  assignPool(true);
+}
+function setDollCam() {
+  // Place the camera immediately. A flight from the gate never finishes while frames are slow,
+  // and orbit then keeps the view on the railing.
+  const k = floorTop();
+  const focusY = state.floor === 'all' ? 8 : lv(Math.min(k, 4)) + 1.6;
+  const tgt = new THREE.Vector3(CENTER.x, focusY, CENTER.z);
+  const dist = 46;
+  camera.position.set(CENTER.x - dist * 0.62, focusY + dist * 0.42, CENTER.z + dist * 0.5);
+  camera.lookAt(tgt);
+  orbit.target.copy(tgt);
+  orbit.update();
+  flight = null;
+}
+function fitOrtho() {
+  const a = innerWidth / innerHeight, h = a > 1.25 ? 18 : 22 / a;
+  const w = h * a; ortho.left = -w / 2; ortho.right = w / 2; ortho.top = h / 2; ortho.bottom = -h / 2; ortho.updateProjectionMatrix();
+}
+function setPlanCam() {
+  const k = floorTop();
+  fitOrtho(); ortho.zoom = 1; ortho.up.set(0, 0, -1);
+  const y = lv(Math.min(k, 4)) + 30;
+  ortho.position.set(CENTER.x, y, CENTER.z); orbitO.target.set(CENTER.x, lv(Math.min(k, 4)), CENTER.z); ortho.lookAt(orbitO.target); orbitO.update();
+}
+
+// room labels for plan view
+const labels = [];
+for (const n of L.LEVELS.flatFloors) for (const r of L.ROOMS) {
+  if (r.hidden) continue;
+  const d = document.createElement('div'); d.className = 'rlabel';
+  d.innerHTML = `${r.name}<small>${formatLabel([r.x[1] - r.x[0], r.z[1] - r.z[0]])}</small>`;
+  const o = new CSS2DObject(d); o.position.set((r.x[0] + r.x[1]) / 2, lv(n) + 0.1, (r.z[0] + r.z[1]) / 2); o.userData.level = n; o.visible = false;
+  scene.add(o); labels.push(o);
+}
+for (const s of L.GROUND.shops) { const d = document.createElement('div'); d.className = 'rlabel'; d.innerHTML = `${s.name}<small>${formatLabel([s.x[1] - s.x[0], s.z[1] - s.z[0]])}</small>`; const o = new CSS2DObject(d); o.position.set((s.x[0] + s.x[1]) / 2, 0.8, (s.z[0] + s.z[1]) / 2); o.userData.level = 0; o.visible = false; scene.add(o); labels.push(o); }
+{ const d = document.createElement('div'); d.className = 'rlabel'; d.innerHTML = 'Stilt Parking<small>+450 · 7.05 m deep</small>'; const o = new CSS2DObject(d); o.position.set(7.0, 0.5, 11.6); o.userData.level = 0; o.visible = false; scene.add(o); labels.push(o); }
+
+function setView(v) {
+  if (photo) exitPhoto();
+  if (state.tour && v !== 'tourdoll') stopTour();
+  state.view = v === 'tourdoll' ? 'doll' : v;
+  document.querySelectorAll('#viewSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));
+  if (document.pointerLockElement) document.exitPointerLock();
+  orbit.enabled = state.view === 'doll'; orbitO.enabled = state.view === 'plan';
+  activeCam = state.view === 'plan' ? ortho : camera;
+  camera.fov = state.view === 'walk' ? 70 : 45; camera.updateProjectionMatrix();
+  if (state.view === 'doll' && v !== 'tourdoll') { if (state.floor === 'all' || state.floor === 0) state.floor = 1; syncFloorChips(); setDollCam(); }
+  if (state.view === 'plan') { if (state.floor === 'all') state.floor = 1; syncFloorChips(); setPlanCam(); }
+  $('minimap').classList.toggle('hidden', state.view !== 'walk');
+  $('joy').classList.toggle('hidden', !(state.view === 'walk' && isTouch && !state.tour));
+  applyFloorVisibility(); updateHint();
+}
+function updateHint() {
+  const h = $('hint');
+  let txt = '';
+  if (state.tour) txt = '';
+  else if (state.view === 'walk') txt = isTouch ? 'Left stick to walk · drag right side to look' : document.pointerLockElement ? 'WASD / arrows to walk · Shift to hurry · Esc to free mouse' : 'Click to look around · WASD / arrows to walk · stairs go up';
+  else if (state.view === 'doll') txt = isTouch ? 'Drag to rotate · pinch to zoom · two fingers to pan' : 'Drag to rotate · scroll to zoom · right-drag to pan';
+  else txt = 'Drag to pan · scroll / pinch to zoom';
+  h.textContent = txt; h.classList.toggle('hidden', !txt || !state.started);
+}
+
+// ---------- camera flights ----------
+let flight = null;
+const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+function flyTo(pos, target, dur, cb) {
+  const fromP = camera.position.clone();
+  const fromT = new THREE.Vector3(); camera.getWorldDirection(fromT); fromT.multiplyScalar(5).add(fromP);
+  if (state.view === 'doll' && !state.tour) fromT.copy(orbit.target);
+  flight = { fromP, fromT, pos: pos.clone(), target: target.clone(), t: 0, dur, cb };
+}
+function updateFlight(dt) {
+  if (!flight) return false;
+  flight.t = Math.min(1, flight.t + dt / flight.dur);
+  const e = ease(flight.t);
+  camera.position.lerpVectors(flight.fromP, flight.pos, e);
+  const tg = new THREE.Vector3().lerpVectors(flight.fromT, flight.target, e);
+  camera.lookAt(tg);
+  if (state.view === 'doll') orbit.target.copy(tg);
+  if (flight.t >= 1) { const cb = flight.cb; flight = null; cb && cb(); }
+  return true;
+}
+
+// ---------- guided tour: walks like a person, through doors ----------
+const E = lv(1) + 1.6;
+const R = (id) => L.ROOMS.find((r) => r.id === id);
+const area = (r) => Math.round((r.x[1] - r.x[0]) * (r.z[1] - r.z[0]) * 10.764);
+const STOPS = [
+  { name: 'Main Entrance (East Road)', dims: 'Stilt + 3 floors · 11.9 × 15.1 m flat plate', sqft: '≈ 1,830 sq ft per flat', feats: ['Front (east) facade: terracotta brick-jali with diamond cut-outs, glass balconies, ACP bands', 'Three road-facing shops at +750 with 5 front steps', 'Corner plot: stepped walkway and car ramp from the north road', 'Next: lift up to the 1st-floor flat'], pos: [6.4, 1.4, -10.5], look: [6.4, 7.5, 6.0], outside: true },
+  { id: 'entry', pos: [10.7, E, 5.45], look: [8.0, E - 0.5, 4.2] },
+  { id: 'living', pos: [5.3, E, 5.3], look: [1.5, E - 0.6, 2.8] },
+  { id: 'living', name: 'Dining Area', feats: ['Six-seater dining next to the kitchen', 'Pendant lights over the table', 'Window W (1.2 m) to the front balcony'], pos: [5.3, E, 2.35], look: [7.4, E - 0.6, 4.6] },
+  { id: 'kitchen', pos: [8.6, E, 4.25], look: [10.6, E - 0.6, 1.8] },
+  { id: 'utility', pos: [10.95, E, 4.3], look: [12.6, E - 0.6, 5.6] },
+  { id: 'balcony', pos: [5.3, E, 1.35], look: [3.3, E - 0.5, 0.45] },
+  { id: 'devghar', pos: [2.0, E, 2.3], look: [2.0, E - 0.4, 0.5] },
+  { id: 'bed2', pos: [5.5, E, 8.7], look: [3.0, E - 0.6, 6.4] },
+  { id: 'toil2', pos: [2.48, E, 8.82], look: [1.3, E - 0.8, 10.2] },
+  { id: 'powder', pos: [5.4, E, 9.95], look: [3.6, E - 0.7, 9.7] },
+  { id: 'walk3', pos: [5.4, E, 10.95], look: [6.4, E - 0.3, 11.8] },
+  { id: 'bed3', pos: [4.3, E, 11.2], look: [1.5, E - 0.6, 13.8] },
+  { id: 'toil3', pos: [5.25, E, 11.95], look: [5.8, E - 0.8, 14.3] },
+  { id: 'bed1', pos: [7.4, E, 11.0], look: [10.2, E - 0.6, 13.6] },
+  { id: 'walk1', pos: [10.35, E, 14.2], look: [12.3, E - 0.4, 13.8] },
+  { id: 'toil1', pos: [11.3, E, 13.55], look: [11.8, E - 0.8, 11.0] },
+  { name: 'Ground Floor: Walkway, Parking & Shops', dims: '3 shops 3.45 × 4.20 m · 7.20 m parking', sqft: '', feats: ['Stepped walkway (940 mm treads) from the north road to the lift lobby', 'Two-car parking at +450 behind a 150 × 450 upstand', 'Car ramp from the north road', 'Shops at +750 with a rear door from Shop 3'], pos: [6.6, 2.35, 7.0], look: [11.5, 0.9, 12.5], floor: 0 },
+  { name: 'The Whole Residence', dims: 'Stilt + 3 identical flats + terrace', sqft: 'Terrace +13.95 · headroom +17.25', feats: ['Drag to explore the dollhouse', 'Use the floor chips to see each level'], doll: true },
+];
+function stopInfo(s) {
+  const r = s.id ? R(s.id) : null;
+  return { name: s.name || r.name, dims: s.dims || r.dims, sqft: s.sqft ?? (r ? `≈ ${area(r)} sq ft` : ''), feats: s.feats || r.features };
+}
+const stopFloor = (s) => (s.doll ? 'doll' : s.outside ? 'out' : s.floor ?? 1);
+
+// walkable network: corridor points and doorway centres (x, z, floor)
+const NODES = {
+  lift: [10.25, 6.85, 1], lob: [8.6, 6.75, 1], md: [8.6, 6.02, 1], el: [8.6, 5.35, 1], ent2: [10.4, 5.35, 1],
+  kd: [8.6, 4.3, 1], ki: [9.6, 3.3, 1], ko: [10.9, 4.2, 1], ud: [11.22, 4.2, 1], ut: [12.2, 4.95, 1],
+  lv0: [7.4, 5.25, 1], lv1: [6.0, 5.25, 1], lv2: [5.3, 5.25, 1], lv3: [5.3, 2.4, 1], sdo: [4.9, 1.82, 1], bal: [5.3, 1.3, 1], dv0: [3.0, 2.3, 1], dv: [2.0, 2.25, 1],
+  pdl: [7.2, 5.5, 1], pd: [7.2, 6.02, 1], p1: [7.25, 6.8, 1], p2: [7.25, 8.6, 1], p3: [7.25, 9.85, 1], p4: [5.7, 9.85, 1],
+  b2d: [6.58, 8.6, 1], b2: [5.45, 8.65, 1], b2c: [4.2, 8.65, 1], b2t: [2.5, 8.75, 1], t2d: [2.48, 9.17, 1], t2: [2.45, 9.6, 1],
+  pwd: [4.78, 10.1, 1], pw: [4.3, 9.95, 1],
+  w3d: [5.4, 10.52, 1], w3: [5.4, 11.3, 1], b3a: [4.3, 11.5, 1], b3: [2.8, 12.0, 1], t3d: [5.22, 12.47, 1], t3: [5.6, 13.2, 1],
+  b1d: [7.15, 10.52, 1], b1: [7.9, 11.3, 1], b1c: [8.2, 13.7, 1], b1w: [10.3, 14.2, 1], w1d: [10.78, 14.2, 1], w1: [11.4, 13.9, 1], t1d: [11.22, 13.07, 1], t1: [11.3, 12.6, 1],
+  g0: [10.25, 6.85, 0], gA: [8.9, 6.85, 0], g1: [8.4, 7.3, 0], g2: [7.6, 7.3, 0],
+};
+const ADJ = {};
+Object.keys(NODES).forEach((k) => (ADJ[k] = []));
+('lift-lob lob-md md-el el-ent2 el-kd kd-ki ki-ko ko-ud ud-ut el-lv0 lv0-lv1 lv1-lv2 lv2-lv3 lv3-sdo sdo-bal lv3-dv0 dv0-dv ' +
+ 'lv0-pdl pdl-pd pd-p1 p1-p2 p2-p3 p3-p4 p2-b2d b2d-b2 b2-b2c b2c-b2t b2t-t2d t2d-t2 p4-pwd pwd-pw ' +
+ 'p4-w3d w3d-w3 w3-b3a b3a-b3 w3-t3d t3d-t3 p3-b1d b1d-b1 b1-b1c b1c-b1w b1w-w1d w1d-w1 w1-t1d t1d-t1 g0-gA gA-g1 g1-g2').split(' ').forEach((e) => { const [a, b] = e.split('-'); ADJ[a].push(b); ADJ[b].push(a); });
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const LIFT = (f) => (f === 0 ? 'g0' : 'lift');
+function losClear(a, b, f) {
+  const F = lv(f), n = Math.max(1, Math.ceil(dist(a, b) / 0.08));
+  for (let i = 1; i < n; i++) {
+    const t = i / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+    if (blocked(x, z, F)) return false;
+  }
+  return true;
+}
+function nearestNode(p, f) {
+  const c = Object.keys(NODES).filter((k) => NODES[k][2] === f).sort((a, b) => dist(NODES[a], p) - dist(NODES[b], p));
+  return c.find((k) => losClear(p, NODES[k], f)) || c[0];
+}
+function route(a, b) {
+  const D = { [a]: 0 }, prev = {}, Q = new Set(Object.keys(NODES));
+  while (Q.size) {
+    let u = null; for (const k of Q) if (D[k] != null && (u == null || D[k] < D[u])) u = k;
+    if (u == null || u === b) break; Q.delete(u);
+    for (const v of ADJ[u]) { const nd = D[u] + dist(NODES[u], NODES[v]); if (D[v] == null || nd < D[v]) { D[v] = nd; prev[v] = u; } }
+  }
+  const out = [b]; while (out[0] !== a && prev[out[0]]) out.unshift(prev[out[0]]);
+  return out;
+}
+function buildPath(p, q, f) {
+  const na = nearestNode(p, f), nb = nearestNode(q, f);
+  const pts = [p, ...route(na, nb).map((k) => [NODES[k][0], NODES[k][1]]), q];
+  // drop a leading/trailing node when we can walk straight past it
+  if (pts.length > 3 && losClear(pts[0], pts[2], f)) pts.splice(1, 1);
+  if (pts.length > 3 && losClear(pts[pts.length - 3], pts[pts.length - 1], f)) pts.splice(pts.length - 2, 1);
+  return pts.filter((pt, i) => i === 0 || dist(pt, pts[i - 1]) > 0.05);
+}
+
+const fadeEl = $('fade');
+const qTmp = new THREE.Object3D(); qTmp.rotation.order = 'YXZ';
+function setPanel(s, walking) {
+  const tr = state.tour, info = stopInfo(s);
+  $('tStep').textContent = walking ? `${tr.i + 1} / ${STOPS.length} · walking to…` : `${tr.i + 1} / ${STOPS.length}`;
+  $('tName').textContent = info.name; $('tDims').textContent = info.dims; $('tArea').textContent = info.sqft;
+  $('tFeat').innerHTML = info.feats.map((f) => `<li>${f}</li>`).join('');
+  let narr = document.getElementById('tNarr');
+  if (!narr) {
+    narr = document.createElement('p');
+    narr.id = 'tNarr';
+    narr.style.cssText = 'margin:0 0 12px;font-size:14px;line-height:1.45';
+    $('tFeat').insertAdjacentElement('afterend', narr);
+  }
+  narr.textContent = (TOUR_SCRIPT[tr.i] && TOUR_SCRIPT[tr.i].narration) || '';
+}
+function startTour() {
+  if (!state.started) return;
+  if (document.pointerLockElement) document.exitPointerLock();
+  state.tour = { i: -1, paused: false, dwell: 0, inside: true, phase: 'idle', token: 0 };
+  state.view = 'walk'; orbit.enabled = orbitO.enabled = false; activeCam = camera; camera.fov = 62; camera.updateProjectionMatrix();
+  document.querySelectorAll('#viewSeg button').forEach((b) => b.classList.remove('on'));
+  $('tour').classList.remove('hidden'); $('minimap').classList.remove('hidden'); $('joy').classList.add('hidden');
+  applyFloorVisibility(); updateHint();
+  gotoStop(0);
+}
+function beginWalk(pts, f, onDone, aim = true) {
+  const tr = state.tour;
+  const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+  tr.walk = { pts, f, seg: 0, along: 0, yaw: e.y, y: camera.position.y - 1.6, onDone, aim };
+  tr.phase = 'walk';
+}
+function liftTo(f, tok, then) {
+  const tr = state.tour; tr.phase = 'fade';
+  fadeEl.classList.add('on');
+  setTimeout(() => {
+    if (!state.tour || state.tour.token !== tok) return;
+    const n = NODES[LIFT(f)];
+    camera.position.set(n[0], lv(f) + 1.6, n[1]); camera.rotation.set(-0.05, 0, 0); // facing -z, out of the lift door
+    showToast(f === 0 ? 'Lift · Stilt floor' : `Lift · ${['', '1st', '2nd', '3rd'][f]} floor`);
+    fadeEl.classList.remove('on');
+    setTimeout(() => { if (state.tour && state.tour.token === tok) then(); }, 350);
+  }, 650);
+}
+function gotoStop(i) {
+  const tr = state.tour; if (!tr) return;
+  const prevI = tr.i;
+  tr.i = Math.max(0, Math.min(STOPS.length - 1, i)); tr.dwell = 0; tr.token++; tr.walk = null; flight = null;
+  const tok = tr.token, s = STOPS[tr.i], from = STOPS[prevI];
+  const tf = stopFloor(s);
+  setPanel(s, false);
+  if (tf === 'doll') {
+    tr.inside = false; tr.phase = 'fly'; state.view = 'doll'; state.floor = 1; state.isolate = false; syncFloorChips();
+    applyFloorVisibility(); camera.fov = 45; camera.updateProjectionMatrix();
+    const f = Math.min(2.2, Math.max(1, 1.2 / (innerWidth / innerHeight)));
+    flyTo(new THREE.Vector3(CENTER.x - 20.6 * f, lv(1) + 18 * f, CENTER.z + 16.9 * f), new THREE.Vector3(CENTER.x, lv(1) + 1, CENTER.z), 3, () => { tr.phase = 'dwell'; orbit.enabled = true; orbit.autoRotate = true; orbit.autoRotateSpeed = 0.8; });
+    return;
+  }
+  tr.inside = true; state.view = 'walk'; orbit.enabled = false; orbit.autoRotate = false; applyFloorVisibility();
+  camera.fov = 62; camera.updateProjectionMatrix();
+  tr.pos = new THREE.Vector3(...s.pos); tr.look = new THREE.Vector3(...s.look);
+  const arrive = () => { tr.phase = 'turn'; tr.turnT = 0; tr.q0 = camera.quaternion.clone(); qTmp.position.copy(tr.pos); qTmp.lookAt(tr.look); tr.q1 = qTmp.quaternion.clone(); setPanel(s, false); };
+  if (tf === 'out') {
+    // Snap. Flying here from a plan or a bedroom camera crosses the interior and reads as a bed.
+    flight = null;
+    camera.position.copy(tr.pos);
+    camera.lookAt(tr.look);
+    tr.phase = 'dwell';
+    tr.dwell = 0;
+    return;
+  }
+  setPanel(s, true);
+  const target = [s.pos[0], s.pos[2]];
+  const ff = from ? stopFloor(from) : 'out';
+  const walkFromLift = () => beginWalk(buildPath([NODES[LIFT(tf)][0], NODES[LIFT(tf)][1]], target, tf), tf, arrive);
+  if (ff === 'out' || ff === 'doll') { liftTo(tf, tok, walkFromLift); return; }
+  const here = [camera.position.x, camera.position.z];
+  if (ff !== tf) {
+    beginWalk(buildPath(here, [NODES[LIFT(ff)][0], NODES[LIFT(ff)][1]], ff), ff, () => liftTo(tf, tok, walkFromLift), false);
+    return;
+  }
+  beginWalk(buildPath(here, target, tf), tf, arrive);
+}
+function pathPoint(w, extra) {
+  let seg = w.seg, along = w.along + extra;
+  while (seg < w.pts.length - 1) {
+    const L = dist(w.pts[seg], w.pts[seg + 1]);
+    if (along <= L) { const t = L ? along / L : 0; return [w.pts[seg][0] + (w.pts[seg + 1][0] - w.pts[seg][0]) * t, w.pts[seg][1] + (w.pts[seg + 1][1] - w.pts[seg][1]) * t]; }
+    along -= L; seg++;
+  }
+  return w.pts[w.pts.length - 1];
+}
+function stepWalk(dt) {
+  const w = state.tour.walk;
+  const here = pathPoint(w, 0);
+  player.x = here[0]; player.z = here[1]; player.feet = w.y;
+  let move = 1.2 * dt;
+  while (move > 1e-5 && w.seg < w.pts.length - 1) {
+    const a = w.pts[w.seg], b = w.pts[w.seg + 1], L = dist(a, b);
+    const rem = L - w.along, step = Math.min(move, rem, 0.08);
+    if (!(L > 1e-6)) { w.seg++; w.along = 0; move -= rem; continue; }
+    const t = (w.along + step) / L;
+    const nx = a[0] + (b[0] - a[0]) * t, nz = a[1] + (b[1] - a[1]) * t;
+    const hit = blocked(nx, nz, player.feet), stepped = tryMove(nx, nz);
+    if (hit || !stepped) break;
+    w.along += step; move -= step;
+    if (w.along >= L - 1e-6) { w.seg++; w.along = 0; }
+  }
+  const p = pathPoint(w, 0); let ah = pathPoint(w, 1.3);
+  const end = w.pts[w.pts.length - 1];
+  if (ah === end && w.aim && state.tour.look && Math.hypot(end[0] - p[0], end[1] - p[1]) < 1.3) ah = [state.tour.look.x, state.tour.look.z];
+  const base = w.f === 0 ? groundHeight(p[0], p[1], w.y) ?? w.y : lv(w.f);
+  w.y += (base - w.y) * Math.min(1, dt * 8);
+  if (Math.hypot(ah[0] - p[0], ah[1] - p[1]) > 0.05) {
+    const want = Math.atan2(-(ah[0] - p[0]), -(ah[1] - p[1]));
+    let d = want - w.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    w.yaw += d * Math.min(1, dt * 3.2);
+  }
+  const bob = Math.sin(performance.now() / 170) * 0.014;
+  camera.position.set(p[0], w.y + 1.6 + bob, p[1]);
+  camera.rotation.set(-0.07, w.yaw, 0);
+  const rn = roomAt(p[0], p[1], w.y);
+  if (rn && rn !== lastRoom) { lastRoom = rn; showToast(rn); }
+  if (w.seg >= w.pts.length - 1) { const cb = w.onDone; state.tour.walk = null; cb && cb(); }
+}
+function updateTour(dt) {
+  const tr = state.tour; if (!tr) return;
+  if (tr.phase === 'fly') { updateFlight(dt); return; }
+  if (tr.phase === 'fade' || tr.phase === 'idle') return;
+  if (tr.paused) return;
+  if (tr.phase === 'walk' && tr.walk) { stepWalk(dt); return; }
+  if (tr.phase === 'turn') {
+    tr.turnT = Math.min(1, tr.turnT + dt / 1.1);
+    camera.position.lerp(tr.pos, Math.min(1, dt * 6));
+    camera.quaternion.slerpQuaternions(tr.q0, tr.q1, ease(tr.turnT));
+    if (tr.turnT >= 1) { camera.position.copy(tr.pos); tr.phase = 'dwell'; tr.dwell = 0; }
+    return;
+  }
+  if (tr.phase === 'dwell') {
+    const s = STOPS[tr.i];
+    if (s.doll) { orbit.update(); return; }
+    tr.dwell += dt;
+    const ph = Math.sin(tr.dwell * 0.35) * 0.16;
+    const dir = new THREE.Vector3().subVectors(tr.look, tr.pos).applyAxisAngle(new THREE.Vector3(0, 1, 0), ph);
+    camera.position.copy(tr.pos); camera.lookAt(tr.pos.clone().add(dir));
+    if (tr.dwell > 6) gotoStop(tr.i + 1);
+  }
+}
+function nextStop() {
+  const tr = state.tour; if (!tr) return;
+  // while walking, "next" skips ahead to the destination
+  if (tr.phase === 'walk' && tr.walk) { const w = tr.walk; w.seg = w.pts.length - 2; w.along = dist(w.pts[w.seg], w.pts[w.seg + 1]); return; }
+  gotoStop(tr.i + 1);
+}
+function togglePause() { if (!state.tour) return; state.tour.paused = !state.tour.paused; $('tPause').textContent = state.tour.paused ? '▶' : '⏸'; if (STOPS[state.tour.i].doll) orbit.autoRotate = !state.tour.paused; }
+function stopTour() {
+  if (!state.tour) return;
+  state.tour = null; flight = null; orbit.autoRotate = false; fadeEl.classList.remove('on');
+  $('tour').classList.add('hidden'); $('tPause').textContent = '⏸';
+}
+function exitTour() {
+  const wasDoll = state.view === 'doll';
+  stopTour();
+  if (wasDoll) { setView('doll'); return; }
+  const p = camera.position; const h = groundHeight(p.x, p.z, p.y - 1.6);
+  if (h != null && !blocked(p.x, p.z, h)) { player.x = p.x; player.z = p.z; player.feet = player.targetFeet = h; const d = new THREE.Vector3(); camera.getWorldDirection(d); player.yaw = Math.atan2(-d.x, -d.z); player.pitch = 0; }
+  setView('walk');
+}
+
+// ---------- minimap ----------
+const mm = $('minimap'), mctx = mm.getContext('2d');
+function drawMinimap() {
+  if (state.view !== 'walk') return;
+  const W = mm.width, H = mm.height, s = Math.min((W - 16) / 14.5, (H - 16) / 17.5), ox = 8 + 1.0 * s, oz = 8 + 0.6 * s;
+  mctx.clearRect(0, 0, W, H);
+  const P = state.tour ? { x: camera.position.x, z: camera.position.z, yaw: new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y } : player;
+  if (!state.tour && playerLevel() !== state.floor) { state.floor = playerLevel(); syncFloorChips(); }
+  const k = state.tour ? levelOf(camera.position.y - 1.6) : playerLevel();
+  mctx.fillStyle = 'rgba(31,29,26,0.06)'; mctx.fillRect(ox - 1.0 * s, oz - 0.6 * s, 14.4 * s, 17 * s);
+  const rect = (x0, x1, z0, z1, f, st) => { mctx.fillStyle = f; mctx.fillRect(ox + x0 * s, oz + z0 * s, (x1 - x0) * s, (z1 - z0) * s); if (st) { mctx.strokeStyle = st; mctx.strokeRect(ox + x0 * s, oz + z0 * s, (x1 - x0) * s, (z1 - z0) * s); } };
+  if (k >= 1 && k <= 3) for (const r of L.ROOMS) rect(r.x[0], r.x[1], r.z[0], r.z[1], r.floor === 'bath' ? '#cfe0e6' : r.floor === 'wood' ? '#e6d4bd' : r.floor === 'balcony' ? '#dcd6cc' : '#f4f1ec', 'rgba(31,29,26,0.35)');
+  else if (k === 0) { for (const st of L.GROUND.shops) rect(st.x[0], st.x[1], st.z[0], st.z[1], '#f4f1ec', 'rgba(31,29,26,0.35)'); rect(1.95, 12.65, 8.05, 15.10, 'rgba(160,160,160,0.25)'); rect(-0.95, 7.85, 6.10, 7.90, 'rgba(200,190,170,0.4)'); }
+  else rect(0.75, 12.65, 0.23, 15.10, '#e8dfd2', 'rgba(31,29,26,0.35)');
+  rect(8.0, 12.5, 6.10, 10.45, '#efe7d6', 'rgba(31,29,26,0.35)');
+  const px = ox + P.x * s, pz = oz + P.z * s;
+  mctx.fillStyle = '#c45a2a'; mctx.beginPath(); mctx.arc(px, pz, 4, 0, Math.PI * 2); mctx.fill();
+  mctx.strokeStyle = '#c45a2a'; mctx.lineWidth = 2; mctx.beginPath(); mctx.moveTo(px, pz); mctx.lineTo(px - Math.sin(P.yaw) * 12, pz - Math.cos(P.yaw) * 12); mctx.stroke(); mctx.lineWidth = 1;
+  mctx.fillStyle = '#1f1d1a'; mctx.font = '10px Inter, sans-serif'; mctx.fillText(['Stilt', '1st floor', '2nd floor', '3rd floor', 'Terrace'][k], 8, H - 6);
+}
+
+// ---------- ultra post-processing ----------
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+gtao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.6, thickness: 1.2, scale: 1.25, samples: 16, distanceFallOff: 1 });
+gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 7, rings: 2, samples: 16 });
+gtao.blendIntensity = 1.0;
+composer.addPass(gtao);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.3, 0.55, 1.35);
+composer.addPass(bloom);
+composer.addPass(new SMAAPass(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio()));
+composer.addPass(new OutputPass());
+
+// ---------- photoreal mode (GPU path tracer) ----------
+let PT = null, photo = null, photoQuad = null, photoFlat = null, alphaQuad = null, bvhWorkerPromise = null, photoBuild = null;
+let bvhDeserializeMs = 0, bvhApplyMs = 0, bvhTris = 0, bvhMode = '';
+const PHOTO_PREVIEW_SCALE = 0.42;
+const PHOTO_STILL_SEC = 0.45;
+const photoCamPos = new THREE.Vector3();
+const photoCamQuat = new THREE.Quaternion();
+const photoCamProj = new THREE.Matrix4();
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+// three r160 predates scene.environmentRotation / backgroundRotation, which the path tracer reads
+if (!('environmentRotation' in THREE.Scene.prototype)) { THREE.Scene.prototype.environmentRotation = new THREE.Euler(); THREE.Scene.prototype.backgroundRotation = new THREE.Euler(); }
+
+// Linear HDR equirect. Pixel y=0 is the bottom row (DataTexture flipY is false), matching equirectUvToDirection.
+function skyEquirect() {
+  const W = 1024, H = 512, data = new Float32Array(W * H * 4);
+  const top = skyU.top.value, hor = skyU.hor.value, ground = new THREE.Color('#3f4a30'), sunDir = skyU.sunDir.value, sunCol = skyU.sunCol.value, c = new THREE.Color();
+  for (let y = 0; y < H; y++) {
+    const v = (y + 0.5) / H;
+    const phi = (1 - v) * Math.PI;
+    const dirY = Math.cos(phi);
+    const sinPhi = Math.sin(phi);
+    if (dirY >= 0) c.copy(hor).lerp(top, Math.pow(dirY, 0.55));
+    else c.copy(hor).lerp(ground, Math.min(1, -dirY * 5));
+    for (let x = 0; x < W; x++) {
+      const u = (x + 0.5) / W - 0.5;
+      const theta = u * Math.PI * 2;
+      const dx = sinPhi * Math.cos(theta), dz = sinPhi * Math.sin(theta);
+      const sun = Math.max(dx * sunDir.x + dirY * sunDir.y + dz * sunDir.z, 0);
+      const disk = Math.pow(sun, 180) * 8 + Math.pow(sun, 8) * 0.22;
+      const i = (y * W + x) * 4;
+      data[i] = c.r * 2.6 + sunCol.r * disk;
+      data[i + 1] = c.g * 2.6 + sunCol.g * disk;
+      data[i + 2] = c.b * 2.6 + sunCol.b * disk;
+      data[i + 3] = 1;
+    }
+  }
+  const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.LinearSRGBColorSpace;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  t.flipY = false;
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  t.needsUpdate = true;
+  return t;
+}
+
+const PT_COLOR_MAPS = new Set(['map', 'emissiveMap', 'sheenColorMap', 'specularColorMap', 'iridescenceMap']);
+const PT_DATA_MAPS = new Set(['alphaMap', 'aoMap', 'bumpMap', 'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'iridescenceThicknessMap', 'lightMap', 'metalnessMap', 'normalMap', 'roughnessMap', 'specularIntensityMap', 'thicknessMap', 'transmissionMap']);
+function preparePathTracerMaterials(root) {
+  const texSaved = [];
+  const matSaved = [];
+  const seenTex = new Set(), seenMat = new Set();
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m || seenMat.has(m)) continue;
+      seenMat.add(m);
+      const keys = PT_COLOR_MAPS.size ? [...PT_COLOR_MAPS, ...PT_DATA_MAPS] : [];
+      for (const k of keys) {
+        const t = m[k];
+        if (!t || !t.isTexture || seenTex.has(t) || t.isRenderTargetTexture) continue;
+        seenTex.add(t);
+        const saved = { t, colorSpace: t.colorSpace, minFilter: t.minFilter, magFilter: t.magFilter, generateMipmaps: t.generateMipmaps, anisotropy: t.anisotropy };
+        let changed = false;
+        const want = PT_COLOR_MAPS.has(k) ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        // Atlas copy samples the GPU texture. sRGB albedo must stay sRGB so the sampler returns linear;
+        // normal/roughness/metalness must stay linear or the path tracer tints and bends them.
+        if (t.type === THREE.UnsignedByteType && t.colorSpace !== want) { t.colorSpace = want; changed = true; }
+        // Mipmaps on NPOT canvas maps (shutters, jali) sample as flat colour inside the atlas.
+        if (t.minFilter !== THREE.LinearFilter || t.magFilter !== THREE.LinearFilter || t.generateMipmaps || t.anisotropy !== 1) {
+          t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.anisotropy = 1; changed = true;
+        }
+        if (changed) { t.needsUpdate = true; texSaved.push(saved); }
+      }
+      if (m.vertexColors && !(o.geometry && o.geometry.getAttribute('color'))) {
+        matSaved.push([m, m.vertexColors]);
+        m.vertexColors = false;
+      }
+    }
+  });
+  return () => {
+    for (const s of texSaved) {
+      s.t.colorSpace = s.colorSpace; s.t.minFilter = s.minFilter; s.t.magFilter = s.magFilter;
+      s.t.generateMipmaps = s.generateMipmaps; s.t.anisotropy = s.anisotropy; s.t.needsUpdate = true;
+    }
+    for (const [m, v] of matSaved) m.vertexColors = v;
+  };
+}
+
+// BVH build is the multi-second stall. Run it in a worker; the page import map is not visible there,
+// so the worker is a classic blob with the UMD builds inlined (the .cjs file is not served as script).
+function createPathBvhWorker() {
+  if (!bvhWorkerPromise) bvhWorkerPromise = (async () => {
+    const [threeSrc, bvhSrc] = await Promise.all([
+      fetch('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js').then((r) => r.text()),
+      fetch('https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.8/build/index.umd.cjs').then((r) => r.text()),
+    ]);
+    const boot = `
+      var lastP = 0;
+      self.onmessage = function (ev) {
+        var id = ev.data && ev.data.id;
+        try {
+          var d = ev.data;
+          var geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(d.position, 3));
+          if (d.index) geo.setIndex(new THREE.BufferAttribute(d.index, 1));
+          var opts = d.options || {};
+          opts.onProgress = function (v) {
+            var now = Date.now();
+            if (now - lastP > 40 || v >= 1) { lastP = now; self.postMessage({ id: id, progress: v }); }
+          };
+          var bvh = new MeshBVHLib.MeshBVH(geo, opts);
+          var data = MeshBVHLib.MeshBVH.serialize(bvh, { cloneBuffers: false });
+          var transfer = data.roots.slice();
+          if (data.indirectBuffer) transfer.push(data.indirectBuffer.buffer);
+          self.postMessage({ id: id, roots: data.roots, index: data.index, indirectBuffer: data.indirectBuffer || null }, transfer);
+        } catch (err) {
+          self.postMessage({ id: id, error: String(err && err.stack || err) });
+        }
+      };
+    `;
+    const blob = new Blob([threeSrc, '\n;\n', bvhSrc, '\n;\n', boot], { type: 'text/javascript' });
+    const worker = new Worker(URL.createObjectURL(blob));
+    let pending = null;
+    let job = 0;
+    worker.onmessage = (ev) => {
+      if (!pending || !ev.data || ev.data.id !== pending.id) return;
+      if (ev.data.progress != null) { pending.onProgress && pending.onProgress(ev.data.progress); return; }
+      const { resolve, reject, geometry } = pending;
+      pending = null;
+      if (ev.data.error) reject(new Error(ev.data.error));
+      else {
+        try {
+          const t0 = performance.now();
+          const bvh = MeshBVH.deserialize(ev.data, geometry, { setIndex: true });
+          const t1 = performance.now();
+          bvhMode = 'worker';
+          bvhDeserializeMs = t1 - t0;
+          resolve(bvh);
+          bvhApplyMs = performance.now() - t1;
+        } catch (err) { reject(err); }
+      }
+    };
+    worker.onerror = (err) => { if (pending) { pending.reject(err); pending = null; } };
+    return {
+      generate(geometry, options = {}) {
+        const { onProgress, ...rest } = options;
+        const position = geometry.attributes.position.array.slice();
+        const indexAttr = geometry.getIndex();
+        const index = indexAttr ? indexAttr.array.slice() : null;
+        bvhTris = index ? index.length / 3 : position.length / 9;
+        const id = ++job;
+        if (pending) pending.reject(Object.assign(new Error('superseded'), { superseded: true }));
+        return new Promise((resolve, reject) => {
+          pending = { id, resolve, reject, onProgress, geometry };
+          const transfer = [position.buffer];
+          if (index) transfer.push(index.buffer);
+          try { worker.postMessage({ id, position, index, options: rest }, transfer); }
+          catch (err) { if (pending && pending.id === id) pending = null; reject(err); }
+        }).catch((err) => {
+          if (err && err.superseded) throw err;
+          console.warn('BVH worker failed; building on the main thread', err);
+          bvhMode = 'fallback';
+          const t0 = performance.now();
+          const bvh = new MeshBVH(geometry, options);
+          bvhDeserializeMs = performance.now() - t0;
+          return bvh;
+        });
+      },
+    };
+  })();
+  return bvhWorkerPromise;
+}
+
+function flattenAlpha(target, r) {
+  const w = target.width, h = target.height;
+  if (!photoFlat || photoFlat.width !== w || photoFlat.height !== h) {
+    if (photoFlat) photoFlat.dispose();
+    photoFlat = new THREE.WebGLRenderTarget(w, h, {
+      type: THREE.FloatType, format: THREE.RGBAFormat, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false,
+    });
+    photoFlat.texture.colorSpace = THREE.LinearSRGBColorSpace;
+  }
+  alphaQuad.material.uniforms.map.value = target.texture;
+  r.setRenderTarget(photoFlat);
+  alphaQuad.render(r);
+  r.setRenderTarget(null);
+  return photoFlat.texture;
+}
+function installPhotoPresent() {
+  if (alphaQuad) return;
+  alphaQuad = new FullScreenQuad(new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false,
+    uniforms: { map: { value: null } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(map, vUv).rgb, 1.0); }',
+  }));
+  // DenoiseMaterial multiplies rgb by the accumulation alpha, which is a blend weight, not coverage.
+  // Flatten alpha to 1 first or settled frames go dark and muddy.
+  PT.renderToCanvasCallback = (target, r, quad) => {
+    const n = PT.samples;
+    const full = n >= 1 && Math.abs(n - Math.round(n)) < 1e-3;
+    const now = performance.now();
+    const denoise = photoQuad && photo && !photo.moving && !photo.saving && photo.quality === 'full' && full && quad.material.opacity >= 1 && now - photo.lastDenoise > 220;
+    if (denoise) {
+      const m = photoQuad.material;
+      m.map = flattenAlpha(target, r);
+      m.sigma = n < 24 ? 2.4 : n < 80 ? 1.7 : 1.25;
+      m.threshold = 0.07; m.kSigma = 1;
+      const ac = r.autoClear; r.autoClear = false; photoQuad.render(r); r.autoClear = ac;
+      photo.lastDenoise = now;
+      return;
+    }
+    const ac = r.autoClear; r.autoClear = false; quad.render(r); r.autoClear = ac;
+  };
+}
+function presentDenoisedStill() {
+  if (!photoQuad || !PT || window.__noDenoise) return;
+  const n = PT.samples;
+  const m = photoQuad.material;
+  m.map = flattenAlpha(PT.target, renderer);
+  m.sigma = n >= 200 ? 1.15 : n >= 40 ? 1.55 : 2.1;
+  m.threshold = 0.06; m.kSigma = 1;
+  renderer.setRenderTarget(null);
+  photoQuad.render(renderer);
+}
+function applyPhotoQuality(mode) {
+  photo.quality = mode;
+  photo.moving = mode !== 'full';
+  if (mode === 'preview') {
+    PT.dynamicLowRes = false;
+    PT.renderScale = PHOTO_PREVIEW_SCALE;
+    PT.tiles.set(2, 2);
+    PT.bounces = 3;
+    PT.minSamples = 1;
+    PT.fadeDuration = 0;
+  } else {
+    PT.dynamicLowRes = true;
+    PT.lowResScale = 0.28;
+    PT.renderScale = 1;
+    PT.tiles.set(4, 4);
+    PT.bounces = 5;
+    PT.minSamples = 1;
+    PT.fadeDuration = 180;
+  }
+  PT.pausePathTracing = false;
+  PT.updateCamera();
+}
+function snapshotPhotoCam() {
+  photoCamPos.copy(camera.position);
+  photoCamQuat.copy(camera.quaternion);
+  photoCamProj.copy(camera.projectionMatrix);
+}
+function photoCameraMoved() {
+  const dp = camera.position.distanceTo(photoCamPos);
+  const dot = Math.abs(camera.quaternion.dot(photoCamQuat));
+  return dp > 0.004 || dot < 0.99999 || !photoCamProj.equals(camera.projectionMatrix);
+}
+function renderPhotoBudget(maxTiles, budgetMs) {
+  const t0 = performance.now();
+  let n = 0;
+  do { PT.renderSample(); n++; }
+  while (n < maxTiles && performance.now() - t0 < budgetMs && !PT.isCompiling);
+}
+function stepPhoto(dt) {
+  if (updateFlight(dt)) photo.dirty = true;
+  else if (state.view === 'doll' && orbit.enabled) orbit.update();
+  camera.updateMatrixWorld();
+  if (photoCameraMoved()) { photo.dirty = true; photo.still = 0; }
+  else if (!photo.dirty) photo.still += dt;
+  const previewDone = photo.quality === 'preview' && PT.samples >= 1;
+  if (photo.dirty && (photo.quality !== 'preview' || previewDone)) {
+    photo.dirty = false;
+    photo.still = 0;
+    applyPhotoQuality('preview');
+    snapshotPhotoCam();
+  } else if (!photo.dirty && photo.quality === 'preview' && previewDone && photo.still >= PHOTO_STILL_SEC) {
+    applyPhotoQuality('full');
+    snapshotPhotoCam();
+  }
+  renderPhotoBudget(photo.quality === 'preview' ? 2 : 1, 12);
+  if (++photo.tick % 8 === 0) {
+    const label = photo.quality === 'full' ? 'Full quality' : 'Preview';
+    $('phStatus').textContent = `Photoreal ${label} · ${PT.samples.toFixed(1)} samples`;
+  }
+}
+function readDrawingPNG() {
+  const gl = renderer.getContext();
+  const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+  const pixels = new Uint8Array(w * h * 4);
+  gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const img = ctx.createImageData(w, h);
+  const row = w * 4;
+  for (let y = 0; y < h; y++) img.data.set(pixels.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+  ctx.putImageData(img, 0, 0);
+  let differ = 0, seen = 0;
+  const step = Math.max(1, Math.floor(Math.min(w, h) / 48));
+  for (let y = step; y < h - step; y += step) {
+    for (let x = step; x < w - step; x += step) {
+      const i = (y * w + x) * 4, j = i + 4;
+      if (Math.abs(img.data[i] - img.data[j]) + Math.abs(img.data[i + 1] - img.data[j + 1]) + Math.abs(img.data[i + 2] - img.data[j + 2]) > 6) differ++;
+      seen++;
+    }
+  }
+  return { canvas, width: w, height: h, neighborDiff: seen ? differ / seen : 0 };
+}
+
+const PHOTO_OUTDOORS = new Set(['Stilt Parking', 'Entrance Walkway', 'Forecourt', 'Main Road', 'Terrace']);
+function photoIndoors() {
+  if (state.view === 'doll') return false;
+  const name = roomAt(camera.position.x, camera.position.z, camera.position.y - 1.6);
+  if (!name || PHOTO_OUTDOORS.has(name)) return false;
+  return camera.position.x > 0.75 && camera.position.x < 12.65 && camera.position.z > 0.23 && camera.position.z < 15.1;
+}
+function clearPhotoLights() {
+  for (const p of photoLights) scene.remove(p);
+  photoLights.length = 0;
+}
+function syncPhotoLights() {
+  clearPhotoLights();
+  if (!photo) return;
+  const feet = camera.position.y - 1.6;
+  const k = state.view === 'doll' ? (state.floor === 'all' ? null : state.floor) : levelOf(feet);
+  const on = lampsOn || photo.lamps;
+  // The eight pooled lights only cover the nearest fixtures. Emissive discs are not sampled.
+  // One real point light per lamp on this floor is what the tracer can hit.
+  POOL.forEach((p) => { p.intensity = 0; });
+  if (!on) return;
+  for (const l of allLamps) {
+    if (k != null && l.level !== k) continue;
+    const p = new THREE.PointLight(l.color || '#ffd9a8', l.type === 'lamp' ? 10 : l.type === 'pendant' ? 18 : 22, l.type === 'lamp' ? 4 : 7, 2);
+    p.position.set(l.x, l.y - 0.05, l.z);
+    p.castShadow = false;
+    scene.add(p);
+    photoLights.push(p);
+  }
+}
+function applyPhotoExposure() {
+  if (!photo) return;
+  const inside = photoIndoors();
+  photo.inside = inside;
+  renderer.toneMappingExposure = (lampsOn && !inside) ? 1.4 : inside ? 2.2 : 1.0;
+  if (inside) {
+    photo.lamps = true;
+    lampMats.forEach((mm) => { if (!(mm.map && mm.emissiveMap)) mm.emissiveIntensity = 6; });
+  }
+}
+function syncPhotoTime() {
+  if (!photo || !photo.ready || photo.saving || !PT) return;
+  const eq = skyEquirect();
+  if (photo.eq) photo.eq.dispose();
+  photo.eq = eq;
+  scene.environment = eq;
+  scene.background = eq;
+  if (photo.jaaliEm != null) M.jaali().emissiveIntensity = 0;
+  applyPhotoExposure();
+  syncPhotoLights();
+  PT.updateEnvironment();
+  PT.updateLights();
+  PT.updateMaterials();
+}
+async function enterPhoto() {
+  if (!state.started || photo) return;
+  if (photoBuild) { try { await photoBuild; } catch (e) { /* previous build */ } }
+  if (!state.started || photo) return;
+  if (state.tour && !state.tour.paused) togglePause();
+  if (state.view === 'plan') setView('doll');
+  if (photo) return;
+  const session = photo = {
+    pending: true, tick: 0, quality: 'preview', moving: true, dirty: false, still: 0, lastDenoise: 0,
+  };
+  if (document.pointerLockElement) document.exitPointerLock();
+  $('photo').classList.remove('hidden');
+  $('phStatus').textContent = 'Preparing photoreal renderer…';
+  $('labels').style.display = 'none';
+  await nextFrame();
+  if (photo !== session) return;
+  let mod;
+  const importT0 = performance.now();
+  try { mod = await import('three-gpu-pathtracer'); }
+  catch (e) {
+    console.error(e);
+    if (photo === session) { $('phStatus').textContent = 'Could not load the path tracer (needs internet).'; exitPhoto(); }
+    return;
+  }
+  if (photo !== session) return;
+  const importMs = performance.now() - importT0;
+  Object.assign(session, {
+    env: scene.environment, bg: scene.background, exposure: renderer.toneMappingExposure,
+    pixelRatio: renderer.getPixelRatio(), envIntensity: scene.environmentIntensity, blur: scene.backgroundBlurriness,
+    importMs,
+  });
+  sky.visible = false;
+  const skyT0 = performance.now();
+  const eq = skyEquirect();
+  session.skyMs = performance.now() - skyT0;
+  session.eq = eq;
+  scene.environment = eq; scene.background = eq;
+  if ('environmentIntensity' in scene) scene.environmentIntensity = 1;
+  if ('backgroundBlurriness' in scene) scene.backgroundBlurriness = 0;
+  if (!PT) {
+    let worker;
+    const workerT0 = performance.now();
+    try { worker = await createPathBvhWorker(); }
+    catch (e) { console.error(e); if (photo === session) { showToast('Could not start the lighting worker'); exitPhoto(); } return; }
+    if (photo !== session) return;
+    session.workerMs = performance.now() - workerT0;
+    const ctorT0 = performance.now();
+    PT = new mod.WebGLPathTracer(renderer);
+    session.ctorMs = performance.now() - ctorT0;
+    PT.transmissiveBounces = 3; PT.filterGlossyFactor = 0.35; PT.multipleImportanceSampling = true;
+    PT.minSamples = 1; PT.renderDelay = 0; PT.rasterizeScene = false;
+    PT.setBVHWorker(worker);
+  }
+  if (!photoQuad && !window.__noDenoise) {
+    photoQuad = new FullScreenQuad(new mod.DenoiseMaterial({ map: null, blending: THREE.NoBlending, premultipliedAlpha: renderer.getContextAttributes().premultipliedAlpha }));
+  }
+  installPhotoPresent();
+  renderer.setPixelRatio(1);
+  renderer.setSize(innerWidth, innerHeight);
+  applyPhotoQuality('preview');
+  applyPhotoExposure();
+  syncPhotoLights();
+  session.glass = [M.glass()].map((g) => ({ g, t: g.transparent, o: g.opacity, tr: g.transmission, r: g.roughness, dw: g.depthWrite, th: g.thickness }));
+  // thickness 0 is this path tracer's thin-film test. 0.01 traces the pane as a #cfe3ea volume.
+  M.glass().transmission = 1; M.glass().opacity = 1; M.glass().transparent = false; M.glass().roughness = 0; M.glass().ior = 1.5; M.glass().thickness = 0; M.glass().attenuationDistance = Infinity;
+  const jaali = M.jaali();
+  session.jaaliEm = jaali.emissiveIntensity;
+  jaali.emissiveIntensity = 0;
+  photo.restore = preparePathTracerMaterials(scene);
+  const k = state.view === 'doll' ? floorTop() : levelOf(camera.position.y - 1.6);
+  house.levels.forEach((g, n) => { if (state.view !== 'doll') g.visible = n === k || n === k + 1; });
+  FURN.groups.forEach((g) => (g.visible = g.parent === house.levels[k] || (k === 0 && g.parent === house.levels[0])));
+  house.site.traverse((o) => { if (o.isMesh && o.geometry.attributes.position.count > 2000) o.visible = false; });
+  if (site && site.group) { session.siteVisible = site.group.visible; site.group.visible = false; }
+  $('phStatus').textContent = 'Preparing geometry…';
+  await nextFrame();
+  if (photo !== session) return;
+  const token = session;
+  photoBuild = (async () => {
+    const t0 = performance.now();
+    const built = PT.setSceneAsync(scene, camera, { onProgress: (v) => { if (photo === token) $('phStatus').textContent = `Building lighting… ${Math.round(v * 100)}%`; } });
+    if (photo === token) photo.prepBlockMs = performance.now() - t0;
+    const waitT0 = performance.now();
+    await built;
+    if (photo === token) photo.awaitMs = performance.now() - waitT0;
+  })();
+  try { await photoBuild; }
+  catch (e) { console.error(e); if (photo === token) { $('phStatus').textContent = 'Path tracer failed: ' + (e.message || e); exitPhoto(); } return; }
+  finally { photoBuild = null; }
+  if (photo !== token) return;
+  photo.bvhDeserializeMs = bvhDeserializeMs;
+  photo.bvhApplyMs = bvhApplyMs;
+  photo.bvhTris = bvhTris;
+  photo.bvhMode = bvhMode;
+  snapshotPhotoCam();
+  photo.ready = true;
+  photo.still = 0;
+  $('phStatus').textContent = 'Photoreal preview · refining…';
+}
+function exitPhoto() {
+  if (!photo) { $('photo').classList.add('hidden'); return; }
+  const leaving = photo;
+  photo = null;
+  clearPhotoLights();
+  if (leaving.siteVisible != null && site && site.group) site.group.visible = leaving.siteVisible;
+  if (leaving.eq) leaving.eq.dispose();
+  if (leaving.jaaliEm != null) M.jaali().emissiveIntensity = leaving.jaaliEm;
+  if (leaving.restore) leaving.restore();
+  if (leaving.env) {
+    scene.environment = leaving.env; scene.background = leaving.bg; sky.visible = true;
+    if ('environmentIntensity' in scene && leaving.envIntensity != null) scene.environmentIntensity = leaving.envIntensity;
+    if ('backgroundBlurriness' in scene && leaving.blur != null) scene.backgroundBlurriness = leaving.blur;
+  }
+  if (leaving.exposure) renderer.toneMappingExposure = leaving.exposure;
+  const hadLamps = leaving.lamps;
+  (leaving.glass || []).forEach((s) => {
+    s.g.transparent = s.t; s.g.opacity = s.o; if ('transmission' in s.g) s.g.transmission = s.tr;
+    s.g.roughness = s.r; s.g.depthWrite = s.dw; if ('thickness' in s.g) s.g.thickness = s.th; s.g.needsUpdate = true;
+  });
+  if (leaving.pixelRatio) renderer.setPixelRatio(leaving.pixelRatio);
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  if (hadLamps) setTime(state.time);
+  else assignPool(true);
+  renderer.setRenderTarget(null);
+  $('photo').classList.add('hidden');
+  $('labels').style.display = state.view === 'plan' && !state.tour ? '' : 'none';
+  FURN.groups.forEach((g) => (g.visible = true));
+  house.site.traverse((o) => (o.visible = true));
+  applyFloorVisibility();
+  renderer.shadowMap.needsUpdate = true;
+}
+async function save4K(opts) {
+  const options = opts && typeof opts === 'object' && ('samples' in opts || 'download' in opts) ? opts : {};
+  if (!photo || !photo.ready || photo.saving) return null;
+  photo.saving = true;
+  const target = Math.max(1, options.samples || parseInt($('phSamples').value, 10) || 500);
+  const w = 3840, h = 2160, oldAspect = camera.aspect;
+  const live = { scale: PT.renderScale, tx: PT.tiles.x, ty: PT.tiles.y, bounces: PT.bounces, low: PT.dynamicLowRes, lowScale: PT.lowResScale, fade: PT.fadeDuration, quality: photo.quality };
+  let shot = null;
+  try {
+    const maxTex = renderer.capabilities.maxTextureSize || 0;
+    if (maxTex && maxTex < w) {
+      $('phStatus').textContent = `This GPU cannot render ${w}×${h} (max texture ${maxTex}).`;
+      return null;
+    }
+    PT.dynamicLowRes = false;
+    PT.renderScale = 1;
+    PT.bounces = 4;
+    PT.tiles.set(8, 8);
+    PT.fadeDuration = 0;
+    PT.minSamples = 1;
+    renderer.setPixelRatio(1);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    PT.updateCamera();
+    $('phStatus').textContent = `Rendering ${w} × ${h} · 0 / ${target} samples`;
+    await nextFrame();
+    let idle = 0;
+    while (photo && PT.samples < target) {
+      const before = PT.samples;
+      // Several tiles per frame when the GPU returns quickly. One tile is 1/64 of an image,
+      // so a single tile per frame never reaches High · 500.
+      renderPhotoBudget(8, 16);
+      if (PT.samples <= before) idle++; else idle = 0;
+      if (idle > 120 && !PT.isCompiling) throw new Error('Path tracer made no progress');
+      $('phStatus').textContent = `Rendering ${w} × ${h} · ${PT.samples.toFixed(2)} / ${target} samples`;
+      await nextFrame();
+    }
+    if (photo && PT.target && PT.target.width === w && PT.target.height === h && PT.samples >= Math.min(target, 8) && !window.__noDenoise) presentDenoisedStill();
+    if (photo) {
+      shot = readDrawingPNG();
+      shot.targetWidth = PT.target.width;
+      shot.targetHeight = PT.target.height;
+      shot.samples = PT.samples;
+      shot.renderScale = PT.renderScale;
+      const real = shot.width === w && shot.height === h && shot.targetWidth === w && shot.targetHeight === h;
+      const blob = real ? await new Promise((resolve) => shot.canvas.toBlob(resolve, 'image/png')) : null;
+      let pngW = 0, pngH = 0, sigOk = false;
+      if (blob) {
+        const header = new Uint8Array(await blob.slice(0, 24).arrayBuffer());
+        sigOk = header[0] === 137 && header[1] === 80 && header[2] === 78 && header[3] === 71;
+        pngW = (header[16] << 24) | (header[17] << 16) | (header[18] << 8) | header[19];
+        pngH = (header[20] << 24) | (header[21] << 16) | (header[22] << 8) | header[23];
+        shot.bytes = blob.size;
+      }
+      shot.pngWidth = pngW; shot.pngHeight = pngH;
+      shot.ok = real && sigOk && pngW === w && pngH === h;
+      if (!shot.ok) $('phStatus').textContent = `Save buffer is ${shot.targetWidth}×${shot.targetHeight}, PNG ${pngW}×${pngH}.`;
+      else if (options.download !== false) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.download = `kukade-residency-4k-${Date.now()}.png`;
+        a.href = url; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        $('phStatus').textContent = `Saved ${w} × ${h} PNG · ${Math.floor(PT.samples)} samples.`;
+      } else $('phStatus').textContent = `Rendered ${w} × ${h} PNG · ${PT.samples.toFixed(1)} samples.`;
+      photo.export = { ok: shot.ok, width: shot.width, height: shot.height, targetWidth: shot.targetWidth, targetHeight: shot.targetHeight, pngWidth: pngW, pngHeight: pngH, samples: shot.samples, neighborDiff: shot.neighborDiff, bytes: shot.bytes || 0 };
+    }
+  } catch (e) {
+    console.error(e);
+    if (photo) $('phStatus').textContent = '4K save failed: ' + (e.message || e);
+    shot = shot || { ok: false, width: 0, height: 0, targetWidth: 0, targetHeight: 0, samples: PT ? PT.samples : 0, neighborDiff: 0 };
+  } finally {
+    if (photo) {
+      renderer.setPixelRatio(1);
+      renderer.setSize(innerWidth, innerHeight);
+      camera.aspect = oldAspect;
+      camera.updateProjectionMatrix();
+      PT.dynamicLowRes = live.low;
+      PT.lowResScale = live.lowScale;
+      PT.renderScale = live.scale;
+      PT.tiles.set(live.tx, live.ty);
+      PT.bounces = live.bounces;
+      PT.fadeDuration = live.fade;
+      photo.quality = live.quality;
+      photo.moving = live.quality !== 'full';
+      photo.saving = false;
+      photo.dirty = false;
+      photo.still = live.quality === 'full' ? PHOTO_STILL_SEC : 0;
+      PT.updateCamera();
+      snapshotPhotoCam();
+      if (shot && shot.ok && options.download !== false) $('phStatus').textContent = 'Saved 4K image. Still refining the live view…';
+    } else {
+      renderer.setSize(innerWidth, innerHeight);
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+    }
+  }
+  if (!shot) return null;
+  return { ok: !!shot.ok, width: shot.width, height: shot.height, targetWidth: shot.targetWidth, targetHeight: shot.targetHeight, pngWidth: shot.pngWidth || 0, pngHeight: shot.pngHeight || 0, samples: shot.samples, neighborDiff: shot.neighborDiff, bytes: shot.bytes || 0 };
+}
+
+// ---------- UI wiring ----------
+$('btnPhoto').onclick = enterPhoto;
+$('phExit').onclick = exitPhoto;
+$('phSave').onclick = save4K;
+function syncFloorChips() { document.querySelectorAll('#floorChips button').forEach((b) => b.classList.toggle('on', String(b.dataset.f) === String(state.floor))); $('isolate').checked = state.isolate; }
+document.querySelectorAll('#viewSeg button').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
+document.querySelectorAll('#themeSeg button').forEach((b) => (b.onclick = async () => {
+  if (state.theme === b.dataset.theme) return;
+  if (photo) exitPhoto();
+  state.theme = b.dataset.theme;
+  document.querySelectorAll('#themeSeg button').forEach((x) => x.classList.toggle('on', x === b));
+  applyTheme(L.THEMES[state.theme]);
+  await loadFurniture(); applyFloorVisibility();
+  showToast(L.THEMES[state.theme].name);
+}));
+$('time').oninput = (e) => { if (photo) exitPhoto(); setTime(parseFloat(e.target.value)); };
+document.querySelectorAll('#timeChips button').forEach((b) => (b.onclick = () => { $('time').value = b.dataset.t; setTime(parseFloat(b.dataset.t)); syncPhotoTime(); }));
+document.querySelectorAll('#floorChips button').forEach((b) => (b.onclick = () => {
+  const f = b.dataset.f === 'all' ? 'all' : parseInt(b.dataset.f, 10);
+  state.floor = f; syncFloorChips();
+  if (state.view === 'walk' && !state.tour) {
+    // jump the walker to that floor's lobby
+    const n = f === 'all' ? 1 : f;
+    if (n === 0) {
+      const feet = groundHeight(10.25, 6.85, 0.75) ?? 0.75;
+      Object.assign(player, { x: 10.25, z: 6.85, feet, targetFeet: feet, yaw: Math.PI / 2, pitch: 0, vx: 0, vz: 0 });
+    } else Object.assign(player, { x: 10.25, z: 6.85, feet: lv(n), targetFeet: lv(n), yaw: Math.PI / 2, pitch: 0 });
+    if (n === 4) Object.assign(player, { x: 8.75, z: 5.2, feet: lv(4), targetFeet: lv(4), yaw: 0, pitch: 0 });
+  }
+  if (state.view === 'doll') setDollCam(true);
+  if (state.view === 'plan') { if (f === 'all') { state.floor = 1; syncFloorChips(); } setPlanCam(); }
+  applyFloorVisibility();
+}));
+$('isolate').onchange = (e) => { state.isolate = e.target.checked; applyFloorVisibility(); };
+$('btnTour').onclick = () => (state.tour ? exitTour() : startTour());
+$('tPrev').onclick = () => gotoStop(state.tour.i - 1);
+$('tNext').onclick = nextStop;
+$('tPause').onclick = togglePause;
+$('tExit').onclick = exitTour;
+$('btnReset').onclick = () => {
+  if (state.tour) exitTour();
+  if (state.view === 'walk') resetPlayer();
+  if (state.view === 'doll') setDollCam(true);
+  if (state.view === 'plan') setPlanCam();
+};
+$('btnFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
+$('btnPanel').onclick = () => $('panel').classList.toggle('collapsed');
+const tourBtnLabel = () => { const sm = innerWidth < 480; $('btnTour').textContent = state.tour ? (sm ? '■ End' : '■ End Tour') : (sm ? '▶ Tour' : '▶ Start Tour'); };
+setInterval(tourBtnLabel, 300);
+
+$('btnStart').onclick = () => {
+  state.started = true;
+  $('welcome').classList.add('hidden'); $('topbar').classList.remove('hidden'); $('panel').classList.remove('hidden');
+  if (innerWidth <= 760) $('panel').classList.add('collapsed');
+  resetPlayer(); state.floor = playerLevel(); syncFloorChips(); setView('walk');
+  startAmbience();
+};
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); labelRenderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+  if (state.view === 'plan') fitOrtho();
+  if (photo && photo.ready && !photo.saving) { photo.dirty = true; photo.still = 0; }
+});
+
+// ---------- loop ----------
+const clock = new THREE.Clock();
+let welcomeA = 0;
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (state.debugCam) {
+    camera.position.set(...state.debugCam.pos); camera.lookAt(...state.debugCam.tgt);
+  } else if (!state.started) {
+    welcomeA += dt * 0.06;
+    const r = 30; camera.position.set(CENTER.x - Math.cos(welcomeA) * r, 9, CENTER.z + Math.sin(welcomeA) * r * 0.9);
+    camera.lookAt(CENTER.x, 6.5, CENTER.z);
+    } else if (photo) {
+    if (photo.ready && !photo.saving) stepPhoto(dt);
+    else if (!photo.saving) composer.render(dt);
+    requestAnimationFrame(frame); return;
+  } else if (state.tour) updateTour(dt);
+  else if (state.view === 'walk') updateWalk(dt);
+  else if (state.view === 'doll') { if (!updateFlight(dt)) orbit.update(); }
+  else if (state.view === 'plan') orbitO.update();
+  poolTimer += dt; if (poolTimer > 0.4) { poolTimer = 0; assignPool(); drawMinimap(); if (state.view === 'walk' && !state.tour && state.started) { const k = playerLevel(); if (k !== state.floor) { state.floor = k; syncFloorChips(); } } }
+  if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(dt);
+  if (state.view === 'plan') labelRenderer.render(scene, ortho);
+  requestAnimationFrame(frame);
+}
+
+// boot
+setTime(state.time);
+camera.position.set(-20, 9, 10); camera.lookAt(CENTER);
+renderer.shadowMap.needsUpdate = true;
+$('loading').classList.add('hidden');
+requestAnimationFrame(frame);
+loadFurniture().then(() => { const b = $('btnStart'); b.disabled = false; b.textContent = 'Start Exploring'; });
+// expose for debugging / automated checks
+window.__kukade = { snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders };
