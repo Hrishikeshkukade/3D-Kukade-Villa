@@ -1,0 +1,338 @@
+{
+ "S01": {
+  "frames": 450,
+  "min_clearance_m": 7.897,
+  "min_clearance_frame": 448,
+  "nearest_object": "Mesh_25",
+  "camera_xyz_threejs": [
+   -21.01,
+   15.01,
+   -21.01
+  ],
+  "hit_xyz_threejs": [
+   -19.32,
+   7.48,
+   -22.66
+  ],
+  "obstructed_frames": 0,
+  "obstructed_first": [],
+  "max_pan_deg_per_s": 2.37,
+  "max_pan_accel_deg_per_s2": 71.2,
+  "position_jumps": [],
+  "ok": true
+ },
+ "S02": {
+  "frames": 420,
+  "min_clearance_m": 1.7,
+  "min_clearance_frame": 1,
+  "nearest_object": "Haze",
+  "camera_xyz_threejs": [
+   9.5,
+   1.7,
+   -22.0
+  ],
+  "hit_xyz_threejs": [
+   9.5,
+   0.0,
+   -22.0
+  ],
+  "obstructed_frames": 0,
+  "obstructed_first": [],
+  "max_pan_deg_per_s": 2.91,
+  "max_pan_accel_deg_per_s2": 61.7,
+  "position_jumps": [],
+  "ok": true
+ },
+ "S03": {
+  "frames": 360,
+  "min_clearance_m": 1.798,
+  "min_clearance_frame": 310,
+  "nearest_object": "Mesh_363",
+  "camera_xyz_threejs": [
+   1.62,
+   2.93,
+   -8.06
+  ],
+  "hit_xyz_threejs": [
+   1.5,
+   2.92,
+   -6.27
+  ],
+  "obstructed_frames": 3,
+  "obstructed_first": [
+   283
+  ],
+  "max_pan_deg_per_s": 12.45,
+  "max_pan_accel_deg_per_s2": 71.2,
+  "position_jumps": [],
+  "ok": true
+ },
+ "S04": {
+  "frames": 480,
+  "min_clearance_m": 1.199,
+  "min_clearance_frame": 28,
+  "nearest_object": "Mesh_55",
+  "camera_xyz_threejs": [
+   -17.36,
+   8.09,
+   4.21
+  ],
+  "hit_xyz_threejs": [
+   -16.59,
+   7.17,
+   4.2
+  ],
+  "obstructed_frames": 0,
+  "obstructed_first": [],
+  "max_pan_deg_per_s": 14.78,
+  "max_pan_accel_deg_per_s2": 29.5,
+  "position_jumps": [],
+  "ok": true
+ },
+ "S05": {
+  "frames": 360,
+  "min_clearance_m": 0.846,
+  "min_clearance_frame": 1,
+  "nearest_object": "Mesh_49",
+  "camera_xyz_threejs": [
+   3.2,
+   5.2,
+   -4.4
+  ],
+  "hit_xyz_threejs": [
+   2.48,
+   4.76,
+   -4.33
+  ],
+  "obstructed_frames": 0,
+  "obstructed_first": [],
+  "max_pan_deg_per_s": 2.37,
+  "max_pan_accel_deg_per_s2": 71.2,
+  "position_jumps": [],
+  "ok": true
+ },
+ "S06": {
+  "frames": 240,
+  "min_clearance_m": 2.611,
+  "min_clearance_frame": 1,
+  "nearest_object": "Mesh_52",
+  "camera_xyz_threejs": [
+   13.2,
+   8.2,
+   -3.4
+  ],
+  "hit_xyz_threejs": [
+   13.6,
+   5.75,
+   -2.6
+  ],
+  "obstructed_frames": 0,
+  "obstructed_first": [],
+  "max_pan_deg_per_s": 2.06,
+  "max_pan_accel_deg_per_s2": 61.7,
+  "position_jumps": [],
+  "ok": true
+ },
+ "S07": {
+  "frames": 330,
+  "min_clearance_m": 3.86,
+  "min_clearance_frame": 328,
+  "nearest_object": "Mesh_58",
+  "camera_xyz_threejs": [
+   -8.5,
+   6.2,
+   12.49
+  ],
+  "hit_xyz_threejs": [
+   -11.94,
+   5.2,
+   13.92
+  ],
+  "obstructed_frames": 0,
+  "obstructed_first": [],
+  "max_pan_deg_per_s": 2.37,
+  "max_pan_accel_deg_per_s2": 71.2,
+  "position_jumps": [],
+  "ok": true
+ },
+ "S08": {
+  "frames": 390,
+  "min_clearance_m": 0.826,
+  "min_clearance_frame": 343,
+  "nearest_object": "Mesh_116",
+  "camera_xyz_threejs": [
+   2.75,
+   2.17,
+   11.91
+  ],
+  "hit_xyz_threejs": [
+   2.87,
+   1.35,
+   11.91
+  ],
+  "obstructed_frames": 0,
+  "obstructed_first": [],
+  "max_pan_deg_per_s": 9.42,
+  "max_pan_accel_deg_per_s2": 61.7,
+  "position_jumps": [],
+  "ok": true
+ },
+ "S09": {
+  "frames": 450,
+  "min_clearance_m": 0.313,
+  "min_clearance_frame": 145,
+  "nearest_object": "Mesh_156",
+  "camera_xyz_threejs": [
+   8.54,
+   5.6,
+   5.44
+  ],
+  "hit_xyz_threejs": [
+   8.24,
+   5.6,
+   5.52
+  ],
+  "obstructed_frames": 0,
+  "obstructed_first": [],
+  "max_pan_deg_per_s": 15.34,
+  "max_pan_accel_deg_per_s2": 67.7,
+  "position_jumps": [],
+  "ok": true
+ },
+ "S10": {
+  "frames": 360,
+  "min_clearance_m": 0.45,
+  "min_clearance_frame": 274,
+  "nearest_object": "Mesh_195",
+  "camera_xyz_threejs": [
+   8.78,
+   5.6,
+   4.12
+  ],
+  "hit_xyz_threejs": [
+   8.7,
+   5.6,
+   3.68
+  ],
+  "obstructed_frames": 0,
+  "obstructed_first": [],
+  "max_pan_deg_per_s": 14.49,
+  "max_pan_accel_deg_per_s2": 92.1,
+  "position_jumps": [],
+  "ok": true
+ },
+ "S11": {
+  "frames": 450,
+  "min_clearance_m": 0.303,
+  "min_clearance_frame": 289,
+  "nearest_object": "Mesh_154",
+  "camera_xyz_threejs": [
+   7.0,
+   5.6,
+   10.59
+  ],
+  "hit_xyz_threejs": [
+   6.7,
+   5.6,
+   10.59
+  ],
+  "obstructed_frames": 0,
+  "obstructed_first": [],
+  "max_pan_deg_per_s": 36.62,
+  "max_pan_accel_deg_per_s2": 185.0,
+  "position_jumps": [],
+  "ok": true
+ },
+ "S12": {
+  "frames": 300,
+  "min_clearance_m": 8.194,
+  "min_clearance_frame": 133,
+  "nearest_object": "Mesh_340",
+  "camera_xyz_threejs": [
+   4.57,
+   10.9,
+   30.06
+  ],
+  "hit_xyz_threejs": [
+   4.72,
+   7.03,
+   22.84
+  ],
+  "obstructed_frames": 0,
+  "obstructed_first": [],
+  "max_pan_deg_per_s": 4.44,
+  "max_pan_accel_deg_per_s2": 61.7,
+  "position_jumps": [],
+  "ok": true
+ },
+ "S13": {
+  "frames": 240,
+  "min_clearance_m": 0.856,
+  "min_clearance_frame": 238,
+  "nearest_object": "Mesh_313",
+  "camera_xyz_threejs": [
+   6.99,
+   15.7,
+   9.5
+  ],
+  "hit_xyz_threejs": [
+   7.85,
+   15.7,
+   9.5
+  ],
+  "obstructed_frames": 81,
+  "obstructed_first": [
+   160,
+   163,
+   166
+  ],
+  "max_pan_deg_per_s": 2.91,
+  "max_pan_accel_deg_per_s2": 71.2,
+  "position_jumps": [],
+  "ok": true
+ },
+ "S14": {
+  "frames": 360,
+  "min_clearance_m": 1.7,
+  "min_clearance_frame": 1,
+  "nearest_object": "Haze",
+  "camera_xyz_threejs": [
+   5.0,
+   1.7,
+   -13.5
+  ],
+  "hit_xyz_threejs": [
+   5.0,
+   0.0,
+   -13.5
+  ],
+  "obstructed_frames": 0,
+  "obstructed_first": [],
+  "max_pan_deg_per_s": 3.56,
+  "max_pan_accel_deg_per_s2": 71.2,
+  "position_jumps": [],
+  "ok": true
+ },
+ "S15": {
+  "frames": 420,
+  "min_clearance_m": 3.936,
+  "min_clearance_frame": 232,
+  "nearest_object": "Mesh_31",
+  "camera_xyz_threejs": [
+   0.61,
+   11.56,
+   -26.03
+  ],
+  "hit_xyz_threejs": [
+   1.55,
+   7.77,
+   -25.56
+  ],
+  "obstructed_frames": 0,
+  "obstructed_first": [],
+  "max_pan_deg_per_s": 7.87,
+  "max_pan_accel_deg_per_s2": 61.7,
+  "position_jumps": [],
+  "ok": true
+ }
+}

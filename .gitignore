@@ -11,3 +11,4 @@ renders/**/*.png
 *.blend1
 __pycache__/
 .env
+blender/kukade_residency.blend

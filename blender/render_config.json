@@ -1,0 +1,71 @@
+{
+  "fps": 30,
+  "total_seconds": 180,
+  "crossfade_seconds": 0.5,
+  "presets": {
+    "preview": {
+      "resolution": [
+        854,
+        480
+      ],
+      "samples": 24,
+      "denoise": true,
+      "max_bounces": 6,
+      "noise_threshold": 0.08,
+      "frame_step": 1
+    },
+    "draft": {
+      "resolution": [
+        1280,
+        720
+      ],
+      "samples": 64,
+      "denoise": true,
+      "max_bounces": 8,
+      "noise_threshold": 0.04,
+      "frame_step": 1
+    },
+    "final": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "samples": 256,
+      "denoise": true,
+      "max_bounces": 10,
+      "noise_threshold": 0.01,
+      "frame_step": 1
+    },
+    "final_vertical": {
+      "resolution": [
+        1080,
+        1920
+      ],
+      "samples": 256,
+      "denoise": true,
+      "max_bounces": 10,
+      "noise_threshold": 0.01,
+      "frame_step": 1
+    },
+    "final_fast": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "samples": 96,
+      "denoise": true,
+      "max_bounces": 8,
+      "noise_threshold": 0.03,
+      "frame_step": 1
+    }
+  },
+  "view_transform": "AgX",
+  "look": "Medium High Contrast",
+  "exposure": -3.1,
+  "atmosphere": {
+    "volume_density": 0.0003,
+    "air": 1.0,
+    "dust": 1.2,
+    "ozone": 1.0
+  }
+}
