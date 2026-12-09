@@ -30,6 +30,8 @@ All geometry is in `layout.js` (metres). It was extracted from the vector data o
 `layout.js` geometry · `house.js` architecture, collision and walk heights · `furniture.js` interiors and themes · `mats.js` procedural textures · `app.js` lighting, views, walking, tour, Photo mode and UI.
 
 ## Photoreal film pipeline (Blender / Cycles)
+Shortcut: `python3 render_film.py --blender <path to Blender>` builds the project, renders horizontal and vertical frames and writes both MP4s into `renders/` (resumable; see its header for options).
+
 The live scene is exported to a GLB and rendered in Blender as a 3-minute walkthrough (15 shots, 180 s, 30 fps, 5,400 frames).
 
 ```
