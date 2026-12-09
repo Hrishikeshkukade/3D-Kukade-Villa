@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -20,6 +19,8 @@ import { startAmbience } from './audio.js';
 import { TOUR_SCRIPT } from './tour-script.js';
 import { formatLabel } from './measure.js';
 import { sunTint } from './seasons.js';
+import { dressShrubs } from './realism.js';
+import { sunPosition } from './daylight.js';
 
 const $ = (id) => document.getElementById(id);
 const lv = L.levelY;
@@ -31,8 +32,10 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.9;
+// AgX keeps saturated materials (terracotta jali, foliage) from going flat and handles
+// bright sky and sun highlights more like a camera than ACES does.
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.3;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -47,7 +50,10 @@ labelRenderer.setSize(innerWidth, innerHeight);
 
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+// Image-based light comes from the sky itself (see updateEnvironment). The old RoomEnvironment
+// was an indoor studio box, so every window and ACP panel reflected a grey room.
+// Distance haze: matches the horizon colour every time the hour changes.
+scene.fog = new THREE.FogExp2('#d6e6f3', 0.0065);
 
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 600);
 camera.rotation.order = 'YXZ';
@@ -55,20 +61,38 @@ const ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 200);
 let activeCam = camera;
 
 // sky + lights
-const skyU = { top: { value: new THREE.Color('#3d7cc9') }, hor: { value: new THREE.Color('#d6e6f3') }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color('#fff2d8') } };
+const skyU = { top: { value: new THREE.Color('#3d7cc9') }, hor: { value: new THREE.Color('#d6e6f3') }, ground: { value: new THREE.Color('#5d6a4c') }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color('#fff2d8') } };
 const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
   vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vD;
-    void main(){ float h = clamp(vD.y, 0.0, 1.0); vec3 c = mix(hor, top, pow(h, 0.55));
-      float s = max(dot(normalize(vD), normalize(sunDir)), 0.0); c += sunCol * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.18);
-      if (vD.y < 0.0) c = hor * 0.85; gl_FragColor = vec4(c, 1.0);
+  fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 ground; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vD;
+    void main(){ vec3 d = normalize(vD); float h = clamp(d.y, 0.0, 1.0);
+      // zenith → horizon with a bright, slightly warm haze band just above the horizon
+      vec3 c = mix(hor, top, pow(h, 0.45));
+      c = mix(c, hor * 1.06 + vec3(0.02, 0.015, 0.0), exp(-h * 18.0) * 0.6);
+      float s = max(dot(d, normalize(sunDir)), 0.0);
+      // sun disc, tight glow and wide Mie halo
+      c += sunCol * (smoothstep(0.99985, 0.99995, s) * 6.0 + pow(s, 64.0) * 0.35 + pow(s, 6.0) * 0.12);
+      // below the horizon: ground bounce colour, blended into the haze so there is no seam
+      if (d.y < 0.0) c = mix(hor * 0.9, ground, clamp(-d.y * 6.0, 0.0, 1.0));
+      gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
     }`,
 }));
 sky.renderOrder = -1; scene.add(sky);
-const SKY = { dayT: new THREE.Color('#3d7cc9'), dayH: new THREE.Color('#d6e6f3'), setT: new THREE.Color('#4a5f9a'), setH: new THREE.Color('#f3a868'), nT: new THREE.Color('#050b18'), nH: new THREE.Color('#1b2742') };
-const hemi = new THREE.HemisphereLight('#dfe8f2', '#8a7a66', 0.9); scene.add(hemi);
+// Sky-only scene for the PMREM environment (reflections + ambient light that follow the hour).
+const envScene = new THREE.Scene();
+envScene.add(new THREE.Mesh(sky.geometry, sky.material));
+let envRT = null;
+function updateEnvironment() {
+  const next = pmrem.fromScene(envScene, 0.0, 1, 1000);
+  if (typeof photo !== 'undefined' && photo) photo.env = next.texture; // Photo mode owns scene.environment; restore to the fresh sky on exit
+  else scene.environment = next.texture;
+  if (envRT) envRT.dispose();
+  envRT = next;
+}
+const SKY = { dayT: new THREE.Color('#4a86cc'), dayH: new THREE.Color('#e6edf2'), setT: new THREE.Color('#4a5f9a'), setH: new THREE.Color('#f3a868'), nT: new THREE.Color('#050b18'), nH: new THREE.Color('#1b2742') };
+const hemi = new THREE.HemisphereLight('#dfe8f2', '#8a7a66', 0.5); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff4e0', 3); sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.02; sun.shadow.radius = 3;
 Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 120 });
@@ -81,7 +105,14 @@ for (let i = 0; i < 8; i++) { const p = new THREE.PointLight('#ffd9a8', 0, 7, 2)
 const state = { view: 'walk', floor: 1, isolate: false, theme: 'minimal', time: 10, started: false, tour: null };
 applyTheme(L.THEMES[state.theme]);
 const house = buildHouse();
-attachExtras(THREE, scene);
+// Extras load asynchronously. Their lamps and materials must be collected after they exist,
+// otherwise street lamps, gate light and path lights never glow at night.
+const extrasReady = attachExtras(THREE, scene).then(() => {
+  dressShrubs(scene);
+  collectLampMats(scene);
+  if (typeof setTime === 'function') setTime(state.time);
+  renderer.shadowMap.needsUpdate = true;
+}).catch((e) => console.error('extras failed', e));
 const site = buildSite(THREE, scene);
 scene.add(site.group);
 // Road, median, and neighbour walls come from the exported list. Trees and cars stay on the buildSite return.
@@ -94,7 +125,7 @@ let FURN = { groups: [], colliders: [], lamps: [] };
 let furnitureMod = null;
 
 function collectLampMats(root) {
-  root.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.userData.isLamp) lampMats.add(m); if ('envMapIntensity' in m && !m.userData.envSet) { m.userData.envBase = m.transparent ? 1.2 : 0.35; m.envMapIntensity = m.userData.envBase * envFactor; m.userData.envSet = true; allMats.add(m); } }); });
+  root.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.userData.isLamp) lampMats.add(m); if ('envMapIntensity' in m && !m.userData.envSet) { m.userData.envBase = m.userData.envBase ?? (m === M.glass() ? 2.2 : m.transparent ? 1.2 : 0.45); m.envMapIntensity = m.userData.envBase * envFactor; m.userData.envSet = true; allMats.add(m); } }); });
 }
 collectLampMats(scene);
 
@@ -139,10 +170,9 @@ function setTime(t) {
   state.time = t;
   const h = Math.floor(t), m = Math.round((t - h) * 60);
   $('timeLbl').textContent = `${String(h).padStart(2, '0')}:${String(m === 60 ? 0 : m).padStart(2, '0')}`;
-  const day = (t - 6) / 13; // 6:00 → 19:00
-  const el = Math.sin(Math.PI * Math.min(Math.max(day, 0), 1)) * THREE.MathUtils.degToRad(62);
-  const az = Math.PI * 0.15 + day * Math.PI * 0.85;
-  const dir = new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
+  const sp = sunPosition(t); // east → south → west; see daylight.js
+  const el = sp.elevation;
+  const dir = new THREE.Vector3(sp.direction.x, sp.direction.y, sp.direction.z);
   const night = t >= 19.1 || t < 6.2;
   const k = Math.max(0, Math.sin(el));
   sun.position.copy(CENTER).setY(6).addScaledVector(dir, 50);
@@ -153,9 +183,12 @@ function setTime(t) {
   const warm = 1 - Math.min(1, k * 2.2);
   if (night) { skyU.top.value.copy(SKY.nT); skyU.hor.value.copy(SKY.nH); skyU.sunCol.value.set('#000000'); }
   else { skyU.top.value.copy(SKY.dayT).lerp(SKY.setT, warm); skyU.hor.value.copy(SKY.dayH).lerp(SKY.setH, warm); skyU.sunCol.value.copy(tmpC); }
-  hemi.intensity = night ? 0.16 : 0.3 + 0.7 * k;
+  skyU.ground.value.set(night ? '#0b0f14' : '#5d6a4c').multiplyScalar(night ? 1 : 0.35 + 0.65 * Math.min(1, k * 2));
+  scene.fog.color.copy(skyU.hor.value).multiplyScalar(night ? 0.8 : 0.97);
+  scene.fog.density = night ? 0.009 : 0.0065 - 0.002 * k;
+  hemi.intensity = night ? 0.12 : 0.2 + 0.4 * k;
   hemi.color.set(night ? '#3a4a70' : '#dfe8f2');
-  renderer.toneMappingExposure = night ? 1.3 : 0.75 + 0.2 * k;
+  renderer.toneMappingExposure = night ? 1.6 : 1.2 + 0.25 * k;
   envFactor = night ? 0.12 : 0.35 + 0.65 * Math.min(1, k * 1.6);
   allMats.forEach((mm) => (mm.envMapIntensity = mm.userData.envBase * envFactor));
   lampsOn = t >= 17.6 || t < 6.8;
@@ -167,6 +200,7 @@ function setTime(t) {
   const win = M.glass();
   win.emissive.set('#ffd2a8');
   win.emissiveIntensity = nightWindowGlow(t) * 2.4;
+  updateEnvironment();
   renderer.shadowMap.needsUpdate = true;
   assignPool(true);
 }
@@ -414,7 +448,8 @@ const STOPS = [
   { id: 'walk3', pos: [5.4, E, 10.95], look: [6.4, E - 0.3, 11.8] },
   { id: 'bed3', pos: [4.3, E, 11.2], look: [1.5, E - 0.6, 13.8] },
   { id: 'toil3', pos: [5.25, E, 11.95], look: [5.8, E - 0.8, 14.3] },
-  { id: 'bed1', pos: [7.4, E, 11.0], look: [10.2, E - 0.6, 13.6] },
+  // Was (7.4, 11.0): 7 cm from the open D1 leaf, so the frame was all door.
+  { id: 'bed1', pos: [8.1, E, 11.15], look: [10.2, E - 0.6, 13.6] },
   { id: 'walk1', pos: [10.35, E, 14.2], look: [12.3, E - 0.4, 13.8] },
   { id: 'toil1', pos: [11.3, E, 13.55], look: [11.8, E - 0.8, 11.0] },
   { name: 'Ground Floor: Walkway, Parking & Shops', dims: '3 shops 3.45 × 4.20 m · 7.20 m parking', sqft: '', feats: ['Stepped walkway (940 mm treads) from the north road to the lift lobby', 'Two-car parking at +450 behind a 150 × 450 upstand', 'Car ramp from the north road', 'Shops at +750 with a rear door from Shop 3'], pos: [6.6, 2.35, 7.0], look: [11.5, 0.9, 12.5], floor: 0 },
@@ -1309,7 +1344,7 @@ document.querySelectorAll('#floorChips button').forEach((b) => (b.onclick = () =
     } else Object.assign(player, { x: 10.25, z: 6.85, feet: lv(n), targetFeet: lv(n), yaw: Math.PI / 2, pitch: 0 });
     if (n === 4) Object.assign(player, { x: 8.75, z: 5.2, feet: lv(4), targetFeet: lv(4), yaw: 0, pitch: 0 });
   }
-  if (state.view === 'doll') setDollCam(true);
+  if (state.view === 'doll') setDollCam();
   if (state.view === 'plan') { if (f === 'all') { state.floor = 1; syncFloorChips(); } setPlanCam(); }
   applyFloorVisibility();
 }));
@@ -1322,7 +1357,7 @@ $('tExit').onclick = exitTour;
 $('btnReset').onclick = () => {
   if (state.tour) exitTour();
   if (state.view === 'walk') resetPlayer();
-  if (state.view === 'doll') setDollCam(true);
+  if (state.view === 'doll') setDollCam();
   if (state.view === 'plan') setPlanCam();
 };
 $('btnFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
@@ -1377,6 +1412,6 @@ camera.position.set(-20, 9, 10); camera.lookAt(CENTER);
 renderer.shadowMap.needsUpdate = true;
 $('loading').classList.add('hidden');
 requestAnimationFrame(frame);
-loadFurniture().then(() => { const b = $('btnStart'); b.disabled = false; b.textContent = 'Start Exploring'; });
+Promise.all([loadFurniture(), extrasReady]).then(() => { const b = $('btnStart'); b.disabled = false; b.textContent = 'Start Exploring'; });
 // expose for debugging / automated checks
-window.__kukade = { snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders };
+window.__kukade = { extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders };

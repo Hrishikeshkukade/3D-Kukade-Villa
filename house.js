@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as L from './layout.js';
 import { M, T, N, themeMats, floorPlane, lampMat, mat } from './mats.js';
+import { boxProjectUV, uvScaleOf } from './uv.js';
+import { makeTree } from './foliage.js';
 
 const lv = L.levelY;
 const CEIL = L.CEIL;
@@ -11,14 +13,22 @@ export const LAMPS = [];
 
 // ---------- facade materials ----------
 const F = L.FACADE;
+// Exterior render: stucco albedo (3 m repeat) + plaster relief + grit roughness, tinted by the
+// elevation colour. One helper so white, tan and grey cladding read as the same trade.
+const facadePaint = (key, color, rough, nScale) => mat(key, () => {
+  const m = new THREE.MeshStandardMaterial({ color, map: T.stucco(), roughness: rough / 0.96, roughnessMap: M.render().roughnessMap, normalMap: N.plaster(), normalScale: new THREE.Vector2(nScale, nScale) });
+  m.userData.uvScale = 3;
+  return m;
+});
 const FM = {
-  n: () => mat('fGrey', () => new THREE.MeshStandardMaterial({ color: F.greyClad, roughness: 0.85, normalMap: N.plaster(), normalScale: new THREE.Vector2(0.4, 0.4) })),
-  greyFrame: () => mat('fFrame', () => new THREE.MeshStandardMaterial({ color: F.frame, roughness: 0.8 })),
-  e: () => mat('fWhite', () => new THREE.MeshStandardMaterial({ color: F.white, roughness: 0.9, normalMap: N.plaster(), normalScale: new THREE.Vector2(0.4, 0.4) })),
-  s: () => mat('fTan', () => new THREE.MeshStandardMaterial({ color: F.tan, roughness: 0.9, normalMap: N.plaster(), normalScale: new THREE.Vector2(0.5, 0.5) })),
-  acp: () => mat('fAcp', () => new THREE.MeshStandardMaterial({ color: F.acp, roughness: 0.35, metalness: 0.4 })),
+  n: () => facadePaint('fGrey', F.greyClad, 0.82, 0.4),
+  greyFrame: () => facadePaint('fFrame', F.frame, 0.78, 0.3),
+  e: () => facadePaint('fWhite', F.white, 0.88, 0.4),
+  s: () => facadePaint('fTan', F.tan, 0.9, 0.5),
+  // Aluminium composite panel: satin painted metal, so a clear sky reflection with a soft edge.
+  acp: () => mat('fAcp', () => new THREE.MeshPhysicalMaterial({ color: F.acp, roughness: 0.32, metalness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.18 })),
   groove: () => mat('fGroove', () => new THREE.MeshStandardMaterial({ color: '#55575a', roughness: 0.9 })),
-  granite: () => mat('fGranite', () => new THREE.MeshStandardMaterial({ color: '#2f2f31', roughness: 0.25, map: T.marble('#3a3a3d') })),
+  granite: () => mat('fGranite', () => new THREE.MeshStandardMaterial({ color: '#2f2f31', roughness: 0.22, map: T.marble('#3a3a3d') })),
   shutter: () => mat('fShutter', () => new THREE.MeshStandardMaterial({ color: '#8d9196', roughness: 0.5, metalness: 0.6, map: shutterTex() })),
 };
 FM.w = FM.s;
@@ -58,6 +68,7 @@ function jaliTex(withHole) {
 function boxMesh(x0, x1, y0, y1, z0, z1, material) {
   const g = new THREE.BoxGeometry(Math.max(x1 - x0, 0.001), Math.max(y1 - y0, 0.001), Math.max(z1 - z0, 0.001));
   g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  boxProjectUV(g, uvScaleOf(material)); // texture repeats in metres, not stretched per face
   const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true; return m;
 }
 function add(grp, x0, x1, y0, y1, z0, z1, material, col = false) {
@@ -262,7 +273,7 @@ function facadeSegment(grp, y0, y1, withHole, isTop) {
   // terracotta brick-jali on the north duct (x 0.20–0.30, z 9.25–11.22) — north elevation
   const dg = new THREE.PlaneGeometry(11.22 - 9.25, y1 - y0); const dm = new THREE.Mesh(dg, jaliTex(false)); dm.position.set(0.20, (y0 + y1) / 2, (9.25 + 11.22) / 2); dm.rotation.y = -Math.PI / 2; dm.userData.noMerge = true; dm.castShadow = true; grp.add(dm);
   // devghar grey full-height panel (east face, north end) with 25 mm grooves
-  const dp = F.devgharPanel; add(grp, dp.x[0], dp.x[1], y0, y1, dp.z[0], dp.z[1], FM.n());
+  const dp = F.devgharPanel; add(grp, dp.x[0], dp.x[1], y0, y1, dp.z[0] - 0.012, dp.z[1], FM.n()); // 12 mm proud so it never z-fights the coplanar wall behind (self-shadowed black in Cycles)
   add(grp, dp.x[0], dp.x[1], y0 + 0.13, y0 + 0.155, dp.z[0] - 0.005, dp.z[0], FM.groove());
 }
 
@@ -292,6 +303,7 @@ function slopeCap(grp, xOuter, xInner, yBase, yOuter, yInner, z0, z1, material) 
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   g.computeVertexNormals();
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((positions.length / 3) * 2), 2));
+  boxProjectUV(g, uvScaleOf(material));
   const m = new THREE.Mesh(g, material);
   m.castShadow = m.receiveShadow = true;
   grp.add(m);
@@ -396,14 +408,14 @@ function buildTerrace() {
   for (const [x, z] of [[2.0, 8.0], [5.0, 13.5], [12.0, 13.5], [5.5, 2.6]]) add(grp, x - 0.4, x + 0.4, Fl, Fl + 0.45, z - 0.4, z + 0.4, M.terracotta(), true);
   return grp;
 }
+// Shade trees beyond the compound wall (procedural, see foliage.js).
+let treeSeed = 11;
 function tree(grp, x, z, s = 1) {
-  const t = new THREE.Mesh(new THREE.CylinderGeometry(0.12 * s, 0.18 * s, 2.4 * s, 8), M.bark()); t.position.set(x, 1.2 * s, z); t.castShadow = true; grp.add(t);
-  const geo = new THREE.IcosahedronGeometry(1, 1);
-  for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(geo, i % 2 ? M.leaf() : M.leaf2()); m.scale.setScalar((1.3 + (i % 3) * 0.3) * s); m.position.set(x + Math.sin(i * 2.1) * 0.8 * s, (3 + (i % 2) * 0.8) * s, z + Math.cos(i * 2.1) * 0.8 * s); m.castShadow = true; grp.add(m); }
+  grp.add(makeTree(x, -0.32, z, s * 0.95, treeSeed % 3 ? 'shade' : 'upright', treeSeed++));
 }
 function buildSite() {
   const grp = new THREE.Group(); grp.name = 'site';
-  grp.add(floorPlane(-80, 80, -80, 80, -0.32, M.grass(), 4));
+  grp.add(floorPlane(-260, 260, -260, 260, -0.32, M.grass(), 4)); // runs out into the fog, no visible edge
   // plot (paved forecourt at road level 0.00) from the plot boundary
   const shape = new THREE.Shape(L.SITE.plot.map(([x, z]) => new THREE.Vector2(x, -z)));
   const pg = new THREE.ShapeGeometry(shape); pg.rotateX(-Math.PI / 2);
@@ -418,7 +430,8 @@ function buildSite() {
   // compound wall along west & south boundaries (1.5 m, beige) ; road frontages left open
   const cw = (x0, x1, z0, z1) => { add(grp, x0, x1, 0, 1.5, z0, z1, M.beige(), true); add(grp, x0 - 0.02, x1 + 0.02, 1.5, 1.54, z0 - 0.02, z1 + 0.02, FM.acp()); };
   cw(-1.3, 14.1, 16.6, 16.8); cw(14.1, 14.3, -0.22, 16.8);
-  for (const [x, z, s] of [[-16, -6, 1.2], [-16, 10, 1], [-16, 26, 1.3], [20, -8, 1.1], [20, 8, 1.3], [20, 22, 1], [5, 21, 1.2], [-6, 20, 1]]) tree(grp, x, z, s);
+  // (−16, −6) and (20, −8) stood in the east carriageway and (−6, 20) in the north road; dropped.
+  for (const [x, z, s] of [[-16, 10, 1], [-16, 26, 1.3], [20, 8, 1.3], [20, 22, 1], [5, 21, 1.2]]) tree(grp, x, z, s);
   add(grp, -3.4, -3.3, 0, 5.5, 1.0, 1.1, M.alu()); add(grp, -3.4, -2.4, 5.5, 5.58, 0.98, 1.12, M.alu());
   add(grp, -2.8, -2.4, 5.45, 5.5, 1.0, 1.1, lampMat('#ffd9a0')); LAMPS.push({ x: -2.6, y: 5.4, z: 1.05, type: 'lamp' });
   return grp;

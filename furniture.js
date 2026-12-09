@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { M, T, N, mat, lampMat, shade } from './mats.js';
+import { boxProjectUV } from './uv.js';
 
 let TH, KEY, root, COL, LAMPS;
 const geoCache = new Map();
@@ -15,7 +16,8 @@ function mesh(geo, material, x = 0, y = 0, z = 0, parent) {
   (parent || root).add(m); return m;
 }
 // box with bottom at y, centered x,z
-const B = (p, w, h, d, m, x, y, z) => mesh(g(`b${w}|${h}|${d}`, () => new THREE.BoxGeometry(w, h, d)), m, x, y + h / 2, z, p);
+// Box UVs in metres (uv.js) so wood grain and fabric weave keep their real scale on every size of box.
+const B = (p, w, h, d, m, x, y, z) => mesh(g(`b${w}|${h}|${d}`, () => boxProjectUV(new THREE.BoxGeometry(w, h, d), 1.2)), m, x, y + h / 2, z, p);
 const RB = (p, w, h, d, r, m, x, y, z) => mesh(g(`r${w}|${h}|${d}|${r}`, () => new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2, h / 2, d / 2) * 0.99)), m, x, y + h / 2, z, p);
 const CY = (p, rt, rb, h, m, x, y, z, seg = 20) => mesh(g(`c${rt}|${rb}|${h}|${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg)), m, x, y + h / 2, z, p);
 const SP = (p, r, m, x, y, z, sx = 1, sy = 1, sz = 1) => { const o = mesh(g(`s${r}`, () => new THREE.SphereGeometry(r, 18, 12)), m, x, y, z, p); o.scale.set(sx, sy, sz); return o; };

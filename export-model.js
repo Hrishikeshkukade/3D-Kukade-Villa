@@ -22,6 +22,7 @@ export async function exportHouseGLTF(rootObject) {
   const exporter = new GLTFExporter();
   const root = omitSkipped(rootObject) ? new THREE.Scene() : cloneExportable(rootObject);
   await includeNamedExtras(root);
+  standardiseMaterials(root);
   const glb = await exporter.parseAsync(root, { binary: true, onlyVisible: false });
   return new Blob([glb], { type: 'model/gltf-binary' });
 }
@@ -54,6 +55,57 @@ async function includeNamedExtras(root) {
     root.add(cloneExportable(child));
     present.add(child.name);
   }
+}
+
+// mats.js bakes albedo canvases to *linear* bytes and tags them NoColorSpace (a workaround for the
+// in-browser path tracer). glTF requires baseColor/emissive images to be sRGB, so Blender would
+// read those bytes as sRGB and every textured surface would come out too dark. Re-encode them.
+const linearToSrgbByte = (b) => {
+  const c = b / 255;
+  return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055));
+};
+const LUT = Uint8Array.from({ length: 256 }, (_, i) => linearToSrgbByte(i));
+const srgbTexCache = new Map();
+function srgbCopy(tex) {
+  if (srgbTexCache.has(tex)) return srgbTexCache.get(tex);
+  const src = tex.image;
+  const canvas = document.createElement('canvas');
+  canvas.width = src.width; canvas.height = src.height;
+  const g = canvas.getContext('2d');
+  g.drawImage(src, 0, 0);
+  const img = g.getImageData(0, 0, canvas.width, canvas.height), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { d[i] = LUT[d[i]]; d[i + 1] = LUT[d[i + 1]]; d[i + 2] = LUT[d[i + 2]]; }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.repeat.copy(tex.repeat); t.offset.copy(tex.offset);
+  t.flipY = tex.flipY; t.name = tex.name;
+  srgbTexCache.set(tex, t);
+  return t;
+}
+function standardiseMaterials(root) {
+  const swapped = new Map();
+  const fix = (m) => {
+    if (!m || !m.isMaterial) return m;
+    if (swapped.has(m)) return swapped.get(m);
+    let out = m;
+    for (const k of ['map', 'emissiveMap']) {
+      const t = m[k];
+      if (t && t.isTexture && t.userData && t.userData.linearBaked && t.image && typeof t.image.getContext === 'function') {
+        if (out === m) out = m.clone();
+        out[k] = srgbCopy(t);
+      }
+    }
+    // lamp materials toggle emissiveIntensity at runtime; export them lit for Blender
+    if (m.userData && m.userData.isLamp) { if (out === m) out = m.clone(); out.emissiveIntensity = Math.max(out.emissiveIntensity, 3); }
+    out.name = out.name || m.name || (m.userData && m.userData.key) || m.type + '_' + m.uuid.slice(0, 6);
+    swapped.set(m, out);
+    return out;
+  };
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
+  });
 }
 
 function cloneExportable(source) {

@@ -28,3 +28,19 @@ All geometry is in `layout.js` (metres). It was extracted from the vector data o
 
 ## Files
 `layout.js` geometry · `house.js` architecture, collision and walk heights · `furniture.js` interiors and themes · `mats.js` procedural textures · `app.js` lighting, views, walking, tour, Photo mode and UI.
+
+## Photoreal film pipeline (Blender / Cycles)
+The live scene is exported to a GLB and rendered in Blender as a 3-minute walkthrough (15 shots, 180 s, 30 fps, 5,400 frames).
+
+```
+npm install                                   # once: three, playwright (headless export) 
+node pipeline/export-glb.mjs                  # -> export/kukade.glb (+ manifest, lamps and path JSON), ~4 min
+blender -b -P blender/run_all.py              # import, materials, lighting, cameras, QC -> blender/kukade_residency.blend
+blender -b blender/kukade_residency.blend -P blender/05_render.py -- --shot S02 --preset preview --still 1,200   # check stills
+blender -b blender/kukade_residency.blend -P blender/05_render.py -- --shot all --preset final --gpu             # full 1080p (resumable)
+python3 blender/assemble_video.py --preset final                       # -> renders/Kukade_Residency_1080p.mp4
+```
+Phone cut: render with `--preset final_vertical --vertical`, then `assemble_video.py --preset final_vertical`. 30 s status teaser: `assemble_video.py --preset final --teaser 30`.
+Presets are in `blender/render_config.json` (preview 854x480, draft 1280x720, final 1920x1080/256 spp, final_fast 96 spp). `blender/06_qc.py` checks every camera for wall clipping, obstruction and fast pans. See `FINAL_REPORT.md` for timings and what is still to be rendered.
+
+`drawings/` (the architect's PDFs) is gitignored on purpose: it belongs to Ar. Tushar Bhambare & Associates and this repository is public.
