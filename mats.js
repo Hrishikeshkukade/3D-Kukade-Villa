@@ -61,6 +61,7 @@ function canvasTex(key, size, draw, srgb = true) {
   // see the same values the old sRGB upload decoded to. Data maps (roughness) skip this.
   if (srgb) linearizeCanvas(c);
   const t = finishTex(new THREE.CanvasTexture(c));
+  t.userData = { ...(t.userData || {}), linearBaked: !!srgb };
   texCache.set(key, t);
   return t;
 }
@@ -263,6 +264,53 @@ export const T = {
       g.beginPath(); g.moveTo(0, s * 0.7); g.bezierCurveTo(s * 0.3, s * 0.4, s * 0.6, s * 0.9, s, s * 0.5); g.stroke();
     });
   },
+  // Exterior render / paint: low-frequency patches plus fine speck, near white so the
+  // material colour sets the hue. Texture = 3 m (material.userData.uvScale).
+  stucco() {
+    return canvasTex('stucco', MAP, (g, s) => {
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 260; i++) {
+        const r = s * (0.03 + rand() * 0.12), x = rand() * s, y = rand() * s, a = 0.012 + rand() * 0.02;
+        g.fillStyle = rand() > 0.5 ? `rgba(0,0,0,${a})` : `rgba(255,250,240,${a})`;
+        for (const ox of [0, s, -s]) for (const oy of [0, s, -s]) { g.beginPath(); g.arc(x + ox, y + oy, r, 0, Math.PI * 2); g.fill(); }
+      }
+      // faint vertical weathering streaks
+      for (let i = 0; i < 40; i++) {
+        g.fillStyle = `rgba(60,50,40,${0.008 + rand() * 0.012})`;
+        fillWrap(g, s, rand() * s, rand() * s, 2 + rand() * 6, s * (0.1 + rand() * 0.3));
+      }
+      noise(g, s, 0.035, 26000, 2);
+    });
+  },
+  // Leaf cluster card (alpha cut-out). Leaves drawn as pointed ellipses with a midrib.
+  leaves() {
+    return canvasTex('leaves', 512, (g, s) => {
+      g.clearRect(0, 0, s, s);
+      g.strokeStyle = 'rgba(70,52,30,0.9)'; g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(s * 0.5, s * 0.98); g.quadraticCurveTo(s * 0.47, s * 0.6, s * 0.52, s * 0.2); g.stroke();
+      for (let i = 0; i < 46; i++) {
+        const t = rand(), x = s * (0.5 + (rand() - 0.5) * 0.78 * (0.4 + t)), y = s * (0.1 + 0.8 * (1 - t) * rand() + 0.1 * t);
+        const len = s * (0.11 + rand() * 0.07), wid = len * (0.36 + rand() * 0.12), ang = (rand() - 0.5) * 2.6;
+        const hue = 86 + rand() * 30, sat = 40 + rand() * 25, lig = 32 + rand() * 22;
+        g.save(); g.translate(x, y); g.rotate(ang);
+        g.fillStyle = `hsl(${hue},${sat}%,${lig}%)`;
+        g.beginPath(); g.moveTo(0, -len / 2); g.quadraticCurveTo(wid, 0, 0, len / 2); g.quadraticCurveTo(-wid, 0, 0, -len / 2); g.fill();
+        g.strokeStyle = `hsla(${hue},${sat}%,${lig + 14}%,0.6)`; g.lineWidth = 1.2;
+        g.beginPath(); g.moveTo(0, -len / 2); g.lineTo(0, len / 2); g.stroke();
+        g.restore();
+      }
+    });
+  },
+  bark() {
+    return canvasTex('bark', 512, (g, s) => {
+      g.fillStyle = '#5b4a3c'; g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 900; i++) {
+        g.fillStyle = rand() > 0.5 ? `rgba(30,22,16,${0.15 + rand() * 0.25})` : `rgba(150,135,115,${0.08 + rand() * 0.15})`;
+        fillWrap(g, s, rand() * s, rand() * s, 1 + rand() * 3, s * (0.04 + rand() * 0.12));
+      }
+      noise(g, s, 0.08, 6000, 2);
+    });
+  },
   sign(text) {
     return canvasTex('sign' + text, 2048, (g, s) => {
       g.clearRect(0, 0, s, s);
@@ -326,6 +374,9 @@ export const N = {
       g.stroke();
     }
   }, 1.4),
+  bark: () => normalMap('bark', 512, (g, s) => {
+    for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(0,0,0,${0.2 + rand() * 0.3})`; fillWrap(g, s, rand() * s, rand() * s, 2 + rand() * 3, s * (0.05 + rand() * 0.15)); }
+  }, 3),
   jaali: () => normalMap('jaali', MAP, (g, s) => {
     const u = s / 256;
     g.fillStyle = '#d0d0d0'; g.fillRect(0, 0, s, s);
@@ -396,6 +447,7 @@ function bakeSrgbMap(tex) {
   const image = tex.image;
   if ((tex.colorSpace === THREE.SRGBColorSpace) && image && typeof image.getContext === 'function') {
     linearizeCanvas(image);
+    tex.userData = { ...(tex.userData || {}), linearBaked: true };
   }
   tex.colorSpace = THREE.NoColorSpace;
   tex.needsUpdate = true;
@@ -411,6 +463,7 @@ export function mat(key, make) {
         if (m.color) m.color.set('#ffffff');
       }
     }
+    if (m && m.isMaterial && !m.name) m.name = key; // stable names let the Blender scripts find materials
     matCache.set(key, m);
   }
   return matCache.get(key);
@@ -439,13 +492,18 @@ export const M = {
   porcelain: () => std('porc', { color: '#fbfbfb', roughness: 0.15 }),
   mirror: () => std('mirror', { color: '#dfe6ea', roughness: 0.02, metalness: 1 }),
   tvScreen: () => std('tv', { color: '#0b0c0e', roughness: 0.15, metalness: 0.3 }),
-  glass: () => mat('glass', () => new THREE.MeshPhysicalMaterial({ color: '#cfe3ea', roughness: 0.05, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.5, thickness: 0 })),
+  // Architectural float glass: almost clear with a faint green edge tint. Reflection comes from
+  // the sky environment (app.js) through the physical specular/Fresnel terms; opacity only sets
+  // how much the pane darkens what is behind it.
+  glass: () => mat('glass', () => new THREE.MeshPhysicalMaterial({ color: '#d6e6e2', roughness: 0.02, metalness: 0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 2.2, ior: 1.52, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.02, thickness: 0 })),
   frosted: () => mat('frost', () => new THREE.MeshStandardMaterial({ color: '#e8eef0', roughness: 0.4, transparent: true, opacity: 0.75 })),
   water: () => std('water', { color: '#6aa6c9', roughness: 0.05 }),
   leaf: () => std('leaf', { color: '#4f7a3a', roughness: 0.8 }),
   leaf2: () => std('leaf2', { color: '#6b9a45', roughness: 0.8 }),
   pot: () => std('pot', { color: '#8c5a3c', roughness: 0.8 }),
-  bark: () => std('bark', { color: '#5a4030', roughness: 1 }),
+  bark: () => std('bark', { color: '#ffffff', map: T.bark(), normalMap: N.bark(), normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.95 }),
+  leafCard: () => mat('leafCard', () => new THREE.MeshStandardMaterial({ color: '#ffffff', map: T.leaves(), alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.72 })),
+  leafCore: () => std('leafCore', { color: '#46662f', roughness: 0.95 }),
   jaali: () => mat('jaali', () => new THREE.MeshStandardMaterial({ color: '#3a2210', map: T.jaali(), emissive: '#ffffff', emissiveMap: T.jaali(), emissiveIntensity: 0.15, normalMap: N.jaali(), normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.7 })),
   carPaint: (c) => std('car' + c, { color: c, roughness: 0.25, metalness: 0.6 }),
   tyre: () => std('tyre', { color: '#151515', roughness: 0.9 }),
@@ -471,6 +529,7 @@ export const themeMats = {
   balcony: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 }),
   skirting: new THREE.MeshStandardMaterial({ roughness: 0.6 }),
 };
+for (const [k, m] of Object.entries(themeMats)) m.name = 'theme_' + k;
 export function applyTheme(th) {
   const wall = themeMats.wall;
   wall.color.set(th.wall);

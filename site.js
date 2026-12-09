@@ -7,6 +7,8 @@
 //   buildSite(THREE, scene);   // before collectLampMats(scene), so street lamps join the pool
 import * as L from './layout.js';
 import { M, lampMat, floorPlane } from './mats.js';
+import { makeTree } from './foliage.js';
+import { boxProjectUV, uvScaleOf } from './uv.js';
 
 const EAST = L.SITE.eastRoad.level; // −0.30, main road
 const NORTH = L.SITE.northRoad.level; // 0, side road
@@ -51,6 +53,7 @@ export function buildSite(THREE, scene) {
   function box(x0, x1, y0, y1, z0, z1, material, shadow = false, solid = false) {
     const g = new THREE.BoxGeometry(Math.max(x1 - x0, 0.001), Math.max(y1 - y0, 0.001), Math.max(z1 - z0, 0.001));
     g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    boxProjectUV(g, uvScaleOf(material));
     const mesh = add(new THREE.Mesh(g, material), shadow);
     if (solid) blocks.push({ x0, x1, y0, y1, z0, z1 });
     return mesh;
@@ -129,23 +132,15 @@ export function buildSite(THREE, scene) {
   const trees = [
     [-20, -24.9, 1.15, EAST + UP], [-8, -25.0, 1.0, EAST + UP], [3, -24.85, 1.2, EAST + UP],
     [16, -24.95, 0.95, EAST + UP], [26, -24.85, 1.1, EAST + UP],
-    [-22, -14.62, 0.7, medY], [8, -14.6, 0.78, medY], [20, -14.64, 0.68, medY],
+    // the median tree at x = 8 stood in the middle of the main road view of the front facade; moved north of the building line
+    [-22, -14.62, 0.7, medY], [-11, -14.6, 0.78, medY], [20, -14.64, 0.68, medY],
     [0.7, -2.97, 0.78, EAST + UP], [14.5, -1.89, 0.88, EAST + UP],
     [-15.35, 4.2, 1.0, NORTH + UP], [-15.4, 16.2, 1.1, NORTH + UP], [-15.25, 28.5, 0.92, NORTH + UP],
     [1.1, 19.6, 1.15, -0.32], [10.6, 21.2, 1.0, -0.32],
   ];
+  // Procedural trees (foliage.js). Alternating species and seeds so no two neighbours match.
   const trunkH = 2.15;
-  instanced(new THREE.CylinderGeometry(0.1, 0.16, 1, 6), M.bark(), trees.map(([x, z, s, gnd]) => (o) => {
-    o.position.set(x, gnd + (trunkH * s) / 2, z);
-    o.scale.set(s, trunkH * s, s);
-  }));
-  const canopyGeo = new THREE.IcosahedronGeometry(1, 1);
-  const puff = (mat, dy, rad) => instanced(canopyGeo, mat, trees.map(([x, z, s, gnd]) => (o) => {
-    o.position.set(x, gnd + (trunkH * s) * 0.92 + dy * s, z);
-    o.scale.setScalar(rad * s);
-  }));
-  puff(M.leaf(), 0.15, 1.25);
-  puff(M.leaf2(), 0.85, 0.95);
+  trees.forEach(([x, z, s, gnd], i) => grp.add(makeTree(x, gnd, z, s, i % 3 === 1 ? 'upright' : 'shade', 101 + i)));
   for (const [x, z, s, gnd] of trees) {
     const r = 0.22 * s;
     blocks.push({ x0: x - r, x1: x + r, z0: z - r, z1: z + r, y0: gnd, y1: gnd + trunkH * s });
