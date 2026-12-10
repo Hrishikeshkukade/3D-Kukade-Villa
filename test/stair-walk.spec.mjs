@@ -41,3 +41,13 @@ for (const step of [0.04, 0.05, 0.073, 0.11]) {
     }
   });
 }
+
+test('entrance walkway: road → walkway → ground lobby and back has a floor all the way', () => {
+  const route = [[-2.0, 7.0], [0.5, 7.0], [3.0, 7.0], [6.9, 7.0], [8.4, 7.3], [10.25, 6.9]];
+  const inR = walk(route, 0, 0.05);
+  assert.ok(inR.ok, JSON.stringify(inR));
+  assert.equal(inR.feet, levelY(0));
+  const outR = walk([...route].reverse(), levelY(0), 0.05);
+  assert.ok(outR.ok, JSON.stringify(outR));
+  assert.equal(outR.feet, 0);
+});

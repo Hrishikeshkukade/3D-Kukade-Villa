@@ -23,6 +23,9 @@ import { dressShrubs } from './realism.js';
 import { sunPosition } from './daylight.js';
 
 const $ = (id) => document.getElementById(id);
+// Shown on the welcome card, so a stale browser cache is easy to spot after an update.
+export const BUILD = '2026-12-10 · stairs and entrance fix';
+$('build').textContent = 'Version ' + BUILD;
 const lv = L.levelY;
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const CENTER = new THREE.Vector3(6.4, 0, 7.6);
@@ -239,15 +242,13 @@ function blocked(x, z, feet) {
 function onCrosswalk(x, z) {
   return x >= 3.15 && x <= 9.65 && z <= -3.85 && z >= -12.5;
 }
-// Inside the block, the first-floor soffit is 3.90. Road height there is under the slab.
-function underStiltSlab(x, z, feet) {
-  return feet < 0.4 && x > 0.9 && x < 12.5 && z > 1.55 && z < 15.05;
-}
 function tryMove(nx, nz) {
   if (onCrosswalk(nx, nz)) return false;
   const h = groundHeight(nx, nz, player.feet);
   if (h == null || h - player.feet > 0.5 || player.feet - h > 1.2) return false;
-  if (underStiltSlab(nx, nz, h)) return false;
+  // (An old rule here refused any floor below +0.40 under the first-floor slab. That slab is
+  // 3.90 m up, and the rule shut the lower steps of the entrance walkway, so it was removed.
+  // The slab itself is a collider: see house.js slab().)
   if (blocked(nx, nz, Math.max(h, player.feet))) return false;
   player.x = nx; player.z = nz; player.targetFeet = h; return true;
 }
@@ -1414,4 +1415,4 @@ $('loading').classList.add('hidden');
 requestAnimationFrame(frame);
 Promise.all([loadFurniture(), extrasReady]).then(() => { const b = $('btnStart'); b.disabled = false; b.textContent = 'Start Exploring'; });
 // expose for debugging / automated checks
-window.__kukade = { extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders };
+window.__kukade = { extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, keys, roomAt, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders };

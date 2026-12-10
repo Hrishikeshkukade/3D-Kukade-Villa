@@ -10,7 +10,7 @@ Work now follows [`docs/ROADMAP.md`](docs/ROADMAP.md), one phase at a time. Each
 | Phase | Status |
 |---|---|
 | A. Inspection and roadmap | Done |
-| B. Stairs and terrace fixes | Done and tested: stair walls removed, way down open on every floor, handrails, terrace lift landing and wall |
+| B. Stairs and terrace fixes | Done and tested: stair walls removed, way down open on every floor, handrails, terrace lift landing and wall. Follow-up: entrance walkway walkable in and out, version line on the welcome card. |
 | C to N | Not started |
 
 ## 1. What is done (photoreal and Blender pass, 2026-12-09)
