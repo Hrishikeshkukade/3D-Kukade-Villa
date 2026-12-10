@@ -3,7 +3,17 @@
 Photorealistic pass on the Three.js scene, a corrected GLB export, and a Blender (Cycles) pipeline for a 3-minute walkthrough.
 Everything below was run and checked in the cloud container unless it says "not tested".
 
-## 1. What is done
+## 0. Smart villa development (from 2026-12-10)
+
+Work now follows [`docs/ROADMAP.md`](docs/ROADMAP.md), one phase at a time. Each phase's tests and results are in [`TEST_REPORT.md`](TEST_REPORT.md).
+
+| Phase | Status |
+|---|---|
+| A. Inspection and roadmap | Done |
+| B. Stairs and terrace fixes | Done and tested: stair walls removed, way down open on every floor, handrails, terrace lift landing and wall |
+| C to N | Not started |
+
+## 1. What is done (photoreal and Blender pass, 2026-12-09)
 
 | Area | Result |
 |---|---|

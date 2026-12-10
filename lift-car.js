@@ -1,5 +1,5 @@
 // Lift cabin inside the shaft. Clear size is the 1.65 m inside the 0.15 m walls.
-// One static car at each lobby landing (ground and flats 1–3). The floor's top
+// One static car at each lobby landing (ground, flats 1–3 and the terrace). The floor's top
 // face is levelY(n), so it is flush with that landing. The door lines up with
 // the lobby opening (tag LIFT, head 2.1 m).
 import * as L from './layout.js';
@@ -16,7 +16,7 @@ export function buildLiftCar(THREE) {
   const z1 = shaft.z[1] - 0.15 - gap;
   const head = door.head;
   const shell = 0.04;
-  const landings = [0, ...L.LEVELS.flatFloors];
+  const landings = [0, ...L.LEVELS.flatFloors, 4]; // stilt, flats 1–3, terrace
 
   const grp = new THREE.Group();
   grp.name = 'lift-car';

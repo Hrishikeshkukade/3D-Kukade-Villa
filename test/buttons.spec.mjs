@@ -23,7 +23,7 @@ const THREE = {
 test('one call button at each lift landing', () => {
   const group = buildCallButtons(THREE);
   const buttons = group.children.filter((child) => child.name.startsWith('call-button-'));
-  const landings = [0, ...LEVELS.flatFloors];
+  const landings = [0, ...LEVELS.flatFloors, 4];
   assert.deepEqual(
     buttons.map((button) => button.name).sort(),
     landings.map((n) => `call-button-${n}`).sort(),

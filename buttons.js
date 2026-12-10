@@ -1,6 +1,6 @@
 // One call button beside the lift door at every landing the car serves.
 // The door is the lobby opening (tag LIFT, X 9.80–10.70). The plate sits on the
-// lobby face, just past the south jamb. Ground and flats 1–3. Built once.
+// lobby face, just past the south jamb. Ground, flats 1–3 and the terrace. Built once.
 import * as L from './layout.js';
 
 export function buildCallButtons(THREE) {
@@ -10,7 +10,7 @@ export function buildCallButtons(THREE) {
   const plateT = 0.015;
   const x = door.r[1] + 0.08;
   const z = door.r[2] - plateT / 2 - 0.004;
-  const landings = [0, ...L.LEVELS.flatFloors];
+  const landings = [0, ...L.LEVELS.flatFloors, 4]; // stilt, flats 1–3, terrace
 
   const grp = new THREE.Group();
   grp.name = 'lift-call-buttons';
