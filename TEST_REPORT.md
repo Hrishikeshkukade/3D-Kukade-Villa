@@ -52,3 +52,47 @@ Before / after pairs: `b1_flat1_main_door` (looking out of the 1st-floor flat's 
 - The main entrance route from the road and smooth movement are Phase C.
 - The lift itself (moving car, opening doors) is Phase D. Until then the lift doors are closed on every floor.
 - The guided tour was not re-run in this phase; its route does not use the stairs.
+
+---
+
+## Phase B follow-up: your report after the merge (2026-12-10)
+
+You reported two things on the live site: the wall beside the lift still showed on the 1st floor (you could walk through it), and you could not walk into the ground-floor entrance walkway or back out of it.
+
+### 1. Entrance walkway: fixed
+
+Cause: an old rule in `app.js` (`underStiltSlab`, in the code since the first commit) refused any floor lower than +0.40 m anywhere under the first-floor slab. The slab covers the walkway, so its three lower steps (0.00, 0.15, 0.30 m) were forbidden: you could not step onto the walkway from the road, and walking out from the lobby stopped at the middle step. The rule is removed. The slab is 3.90 m up and already has its own collider, so nothing can pass through it.
+
+### 2. Wall beside the lift: not in the current code; your browser most likely showed the old files
+
+I walked to the exact spot in your screenshot (1st floor, beside the flat's main door, facing the stairs) with real key presses, on every floor, and took the picture from the walker's own eye: the stairs are open, there is no wall (`docs/screenshots/phaseB-fix/*_main_door_view_*.jpg`). Your screenshot shows the old stone block, and walking through it matches the old code too (that block never had a collider). GitHub Pages lets browsers keep files for up to 10 minutes, and your screenshot was taken about 4 minutes after the merge, so the browser very likely still used the old `house.js`.
+
+To make this easy to check from now on, the welcome card shows a version line. This version reads **"Version 2026-12-10 · stairs and entrance fix"**. If you see no version line, or an older one, press **Ctrl + Shift + R** (or Ctrl + F5) to reload without the cache.
+
+### Files changed
+
+`app.js` (walkway rule removed, version line, test hooks `keys` and `roomAt`), `index.html` (version line), `test/e2e/walk-route.mjs` (new), `test/stair-walk.spec.mjs` (walkway route), `package.json` (`test:e2e:walk`).
+
+### How it was tested
+
+`test/e2e/walk-route.mjs` opens the real app in headless Chromium and walks with real key presses (W and Shift held down, sent as keyboard events), through the app's own walking code (collision, floor heights, smoothing). Only the facing direction is set directly, as the mouse would. Route, in one go:
+
+road → north road → entrance walkway → lobby door → ground lobby → stairs up to the 1st, 2nd, 3rd floor and terrace (on each floor: to the main door spot, screenshots, to the lobby) → stairs down to the ground → lobby → walkway → road → start point.
+
+### Results (final run, `npm run test:e2e:walk`)
+
+| Check | Result |
+|---|---|
+| Road → walkway → ground lobby (in) | Pass. Before the fix the walker stopped at the first walkway step. |
+| Ground lobby → walkway → road (out) | Pass. Before the fix it stopped at the middle step. |
+| Stairs up Stilt → 1 → 2 → 3 → Terrace with real key presses | Pass, each arrival exactly on the floor level (0.75, 4.05, 7.35, 10.65, 13.95) |
+| Stairs down Terrace → 3 → 2 → 1 → Stilt with real key presses | Pass |
+| View from beside the main door, every floor (your screenshot's spot) | Open stair up and down, no wall: `06`, `10`, `14` (`_main_door_view_to_stairs`) and `07`, `11`, `15` (`_view_down`) |
+| Terrace | Lift door and the new wall: `18`, `19` |
+| Version line on the welcome card | "Version 2026-12-10 · stairs and entrance fix" |
+| Unit tests | 57 / 57 pass (new: entrance walkway route in and out) |
+| Browser console | Only the blocked Google Fonts request (the test browser has no internet); no app errors |
+
+Full step log: `docs/screenshots/phaseB-fix/walk-log.txt`. Screenshots are taken from the walker's own eye at 960 × 540.
+
+Note: the new node test for the walkway checks floor heights only. The bug was in the browser-side walking rule, which only the browser walk test (above) exercises.
