@@ -51,3 +51,15 @@ test('entrance walkway: road → walkway → ground lobby and back has a floor a
   assert.ok(outR.ok, JSON.stringify(outR));
   assert.equal(outR.feet, 0);
 });
+
+test('ground lobby: walk in through the door on the parking side, under the stair going up', () => {
+  // door D on x 7.85–8.00 spans z 6.70–7.90; z > 7.45 is under flight 3 of the ground stair
+  for (const z of [7.0, 7.5, 7.65]) {
+    const r = walk([[7.3, z], [8.6, z], [8.6, 7.2], [10.25, 6.9]], levelY(0), 0.03);
+    assert.ok(r.ok, `lane ${z}: ${JSON.stringify(r)}`);
+    assert.equal(r.feet, levelY(0));
+  }
+  assert.equal(groundHeight(8.6, 7.6, 0.75), 0.75);
+  // too low to walk under: behind the lift, under flight 2 (1.3–2.0 m up)
+  assert.equal(groundHeight(10.2, 9.85, 0.75), null);
+});

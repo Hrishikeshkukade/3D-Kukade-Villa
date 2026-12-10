@@ -1,0 +1,29 @@
+version: Version 2026-12-10 · Phase C walking
+OK   1st floor living room → W4 box window glass (north): walked from 1.60,3.80 and stopped at (0.50, 3.80), x should be 0.49; feet 4.05
+OK   1st floor bedroom 2 → wardrobe (against the passage wall): walked from 5.45,7.00 and stopped at (5.66, 7.00), x should be 5.66; feet 4.05
+OK   2nd floor master bedroom → west wall: walked from 10.30,14.00 and stopped at (10.30, 14.73), z should be 14.73; feet 7.35
+OK   3rd floor kitchen → front counter: walked from 9.50,3.00 and stopped at (9.50, 2.29), z should be 2.29; feet 10.65
+OK   1st floor front balcony → glass railing (3 floors up): walked from 6.00,1.30 and stopped at (6.00, 0.54), z should be 0.54; feet 4.05
+OK   2nd floor bedroom-2 balcony → glass railing: walked from 1.60,8.20 and stopped at (1.09, 8.20), x should be 1.09; feet 7.35
+OK   lobby → closed lift door: walked from 10.25,6.60 and stopped at (10.25, 7.13), z should be 7.14; feet 7.35
+OK   stairs (flight 1) → lift shaft wall: walked from 11.85,8.20 and stopped at (11.45, 8.20), x should be 11.45; feet 4.52
+OK   terrace → west parapet: walked from 6.00,14.00 and stopped at (6.00, 14.73), z should be 14.73; feet 13.95
+OK   terrace → north bar railing (13.95 m drop): walked from 3.00,4.00 and stopped at (1.09, 4.00), x should be 1.09; feet 13.95
+OK   terrace lobby → new wall beside the lift: walked from 11.85,6.90 and stopped at (11.85, 7.23), z should be 7.23; feet 13.95
+OK   ground walkway → parking upstand: walked from 4.00,7.00 and stopped at (4.00, 7.68), z should be 7.68; feet 0.45
+OK   ground lobby → shop wall: walked from 10.00,6.90 and stopped at (10.00, 6.32), z should be 6.32; feet 0.75
+OK   started inside the bedside furniture (blocked: true), walked back out to (7.30, 13.72)
+OK   ground lobby door, walking at an angle into the column corner: slid round it into the doorway and out to (5.29, 7.74)
+OK   walking speed: 0.5× → 1.37 m, 1.0× → 2.75 m, 2.0× → 5.50 m in 2 s
+OK   speed remembered in the browser: {"speed":0.5,"sensitivity":1,"headBob":true}
+OK   mouse sensitivity: 100 px turns 13.8° at 1×, 27.5° at 2×
+OK   where-am-I label: "1st floor · Living Room + Dining"
+OK   where-am-I label: "2nd floor · Kitchen"
+OK   where-am-I label: "3rd floor · Master Bedroom"
+OK   where-am-I label: "Terrace"
+OK   where-am-I label: "1st floor · Staircase"
+OK   where-am-I label: "Stilt (ground) · Entrance Walkway"
+OK   camera reset: back at (6.40, -2.20), feet 0.00
+console errors: ["console: Failed to load resource: net::ERR_FAILED"]
+OK   no app errors in the console (the blocked font request is expected offline)
+PHASE C: PASS

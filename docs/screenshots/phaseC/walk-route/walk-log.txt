@@ -1,0 +1,71 @@
+version shown on the welcome card: Version 2026-12-10 · Phase C walking
+reached north-east corner of the plot: x -2.09 z -1.19 feet -0.00 (Main Road)
+reached north road, at the walkway: x -1.99 z 7.37 feet -0.00 (Main Road)
+reached walkway, first tread: x 0.63 z 6.97 feet -0.00 (Entrance Walkway)
+reached walkway, middle: x 2.84 z 7.00 feet 0.21 (Entrance Walkway)
+reached walkway, top: x 7.07 z 7.00 feet 0.75 (Entrance Walkway)
+reached lobby door: x 8.57 z 7.34 feet 0.75 (Lift & Stair Lobby)
+reached ground lobby: x 10.50 z 6.87 feet 0.75 (Lift & Stair Lobby)
+OK ground lobby level: feet 0.750, expected 0.75
+reached floor 0 stair foot: x 12.04 z 6.91 feet 0.75 (Lift & Stair Lobby)
+reached stair foot: x 11.59 z 6.89 feet 0.75 (Lift & Stair Lobby)
+reached first landing: x 11.86 z 9.95 feet 1.85 (Staircase)
+reached second landing: x 8.38 z 9.83 feet 2.95 (Staircase)
+reached arrival: x 8.68 z 6.76 feet 4.05 (Lift & Stair Lobby)
+OK arrived on floor 1: feet 4.050, expected 4.05
+reached floor 1 beside the main door: x 8.33 z 6.56 feet 4.05 (Lift & Stair Lobby)
+reached floor 1 lobby: x 10.54 z 6.95 feet 4.05 (Lift & Stair Lobby)
+reached floor 1 stair foot: x 12.08 z 6.88 feet 4.05 (Lift & Stair Lobby)
+reached stair foot: x 11.63 z 6.91 feet 4.05 (Lift & Stair Lobby)
+reached first landing: x 11.87 z 9.99 feet 5.15 (Staircase)
+reached second landing: x 8.38 z 9.83 feet 6.25 (Staircase)
+reached arrival: x 8.68 z 6.76 feet 7.35 (Lift & Stair Lobby)
+OK arrived on floor 2: feet 7.350, expected 7.35
+reached floor 2 beside the main door: x 8.33 z 6.57 feet 7.35 (Lift & Stair Lobby)
+reached floor 2 lobby: x 10.55 z 6.95 feet 7.35 (Lift & Stair Lobby)
+reached floor 2 stair foot: x 12.08 z 6.89 feet 7.35 (Lift & Stair Lobby)
+reached stair foot: x 11.63 z 6.91 feet 7.35 (Lift & Stair Lobby)
+reached first landing: x 11.87 z 9.99 feet 8.45 (Staircase)
+reached second landing: x 8.38 z 9.83 feet 9.55 (Staircase)
+reached arrival: x 8.68 z 6.76 feet 10.65 (Lift & Stair Lobby)
+OK arrived on floor 3: feet 10.650, expected 10.649999999999999
+reached floor 3 beside the main door: x 8.33 z 6.57 feet 10.65 (Lift & Stair Lobby)
+reached floor 3 lobby: x 10.55 z 6.95 feet 10.65 (Lift & Stair Lobby)
+reached floor 3 stair foot: x 12.08 z 6.89 feet 10.65 (Lift & Stair Lobby)
+reached stair foot: x 11.63 z 6.91 feet 10.65 (Lift & Stair Lobby)
+reached first landing: x 11.87 z 9.99 feet 11.75 (Staircase)
+reached second landing: x 8.38 z 9.83 feet 12.85 (Staircase)
+reached arrival: x 8.68 z 6.76 feet 13.95 (Lift & Stair Lobby)
+OK arrived on floor 4: feet 13.950, expected 13.95
+reached terrace lobby: x 10.53 z 6.60 feet 13.95 (Lift & Stair Lobby)
+reached top of the way down: x 8.46 z 7.04 feet 13.95 (Lift & Stair Lobby)
+reached landing: x 8.68 z 10.13 feet 12.85 (Staircase)
+reached landing: x 12.18 z 9.81 feet 11.75 (Staircase)
+reached stair foot below: x 11.83 z 6.74 feet 10.65 (Lift & Stair Lobby)
+OK walked down to floor 3: feet 10.650, expected 10.649999999999999
+reached top of the way down: x 8.33 z 7.04 feet 10.65 (Lift & Stair Lobby)
+reached landing: x 8.69 z 10.11 feet 9.55 (Staircase)
+reached landing: x 12.19 z 9.81 feet 8.45 (Staircase)
+reached stair foot below: x 11.83 z 6.74 feet 7.35 (Lift & Stair Lobby)
+OK walked down to floor 2: feet 7.350, expected 7.35
+reached top of the way down: x 8.32 z 7.04 feet 7.35 (Lift & Stair Lobby)
+reached landing: x 8.69 z 10.11 feet 6.25 (Staircase)
+reached landing: x 12.19 z 9.81 feet 5.15 (Staircase)
+reached stair foot below: x 11.83 z 6.74 feet 4.05 (Lift & Stair Lobby)
+OK walked down to floor 1: feet 4.050, expected 4.05
+reached top of the way down: x 8.32 z 7.04 feet 4.05 (Lift & Stair Lobby)
+reached landing: x 8.69 z 10.11 feet 2.95 (Staircase)
+reached landing: x 12.19 z 9.81 feet 1.85 (Staircase)
+reached stair foot below: x 11.83 z 6.74 feet 0.75 (Lift & Stair Lobby)
+OK walked down to floor 0: feet 0.750, expected 0.75
+reached ground lobby: x 10.01 z 6.95 feet 0.75 (Lift & Stair Lobby)
+reached lobby door: x 8.12 z 7.37 feet 0.75 (Lift & Stair Lobby)
+reached walkway top: x 6.68 z 6.92 feet 0.75 (Entrance Walkway)
+reached walkway middle: x 2.63 z 7.01 feet 0.16 (Entrance Walkway)
+reached walkway bottom: x 0.25 z 7.00 feet 0.00 (Entrance Walkway)
+reached north road: x -2.13 z 7.00 feet 0.00 (Main Road)
+reached corner: x -1.99 z -1.54 feet 0.00 (Main Road)
+reached back at the start: x 6.55 z -2.21 feet -0.30 (Forecourt)
+OK back at the start, on the ground: feet -0.300, expected -0.3
+console errors: ["console: Failed to load resource: net::ERR_FAILED"]
+WALK ROUTE: PASS

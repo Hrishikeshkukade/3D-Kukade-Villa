@@ -96,3 +96,51 @@ road → north road → entrance walkway → lobby door → ground lobby → sta
 Full step log: `docs/screenshots/phaseB-fix/walk-log.txt`. Screenshots are taken from the walker's own eye at 960 × 540.
 
 Note: the new node test for the walkway checks floor heights only. The bug was in the browser-side walking rule, which only the browser walk test (above) exercises.
+
+---
+
+## Phase C: walking and navigation (2026-12-10)
+
+### Implemented
+
+| Item | What changed |
+|---|---|
+| Walking settings | New "Walking settings" section in the panel (closed by default): walking speed 0.5×–2×, mouse sensitivity 0.25×–3×, head bob on/off. Remembered in the browser between visits (`nav-settings.js`, localStorage). Shift still hurries. |
+| Where am I | A label under the minimap always shows the floor and room ("1st floor · Kitchen", "1st floor · Staircase", "Terrace"). |
+| Lobby door on the parking side | Walking into the ground lobby through the right half of the door stopped you: the floor lookup put you on the stair 3 m overhead. Now, on the ground floor, a tread you can step onto is the floor, a flight high enough overhead is walked under, and a flight too low to pass under blocks you (`house.js` `groundHeight`). |
+| Sliding round corners | Walking at an angle into a wall corner or column used to stop you dead. You now slide round it. Walking straight into a flat wall still stops you (`app.js` `cornerSlide`). |
+| Never frozen inside furniture | If you ended up overlapping furniture (after a floor jump or the tour), every move was refused. Now moves that take you out are allowed (`app.js` `overlap`). |
+| Already in place, now tested | WASD / arrows, mouse look, smooth start and stop, floor detection on stairs and floors, camera reset (⟲ button), stairs on every floor (Phase B). |
+| Not added | Jumping: there is nothing in the villa that needs it, and it would let you hop railings. Third-person view: planned for the characters phase (your own character on the 1st floor when you are not the camera). |
+
+### Files changed
+
+`app.js` (settings, label, corner sliding, overlap escape, version line, test hooks), `house.js` (ground-floor floor lookup in the stair core, "Staircase" and "Lift" room names), `nav-settings.js` (new), `index.html`, `style.css`, tests: `test/nav-settings.spec.mjs` (new), `test/stair-walk.spec.mjs` (lobby door lanes), `test/e2e/phaseC.mjs` (new), `test/e2e/walkway.mjs` (new), `package.json`.
+
+### Results
+
+`npm test`: 61 / 61 pass.
+
+`npm run test:e2e:phaseC` (real app, W held with real key presses, the app's walk step at 60 fps): **PASS**
+
+| Check | Result |
+|---|---|
+| Walls and edges, 13 places on every level: box window glass, wardrobe, master bedroom west wall, kitchen counter, front balcony glass railing (3 floors up), bedroom-2 balcony railing, closed lift door, lift shaft wall from the stairs, terrace west parapet, terrace bar railing (13.95 m drop), new terrace wall, walkway parking upstand, ground lobby shop wall | Every walk ends exactly against the surface (body radius 0.22 m), no walking through, no falling (floor height never dropped) |
+| Starting inside furniture | Walks back out |
+| Angled into the column beside the lobby door | Slides round it, through the doorway and down the walkway |
+| Walking speed 0.5× / 1× / 2× | 1.37 m / 2.75 m / 5.50 m in 2 s |
+| Setting remembered | Saved in the browser |
+| Mouse sensitivity 1× / 2× | 100 px turns 13.8° / 27.5° |
+| Where-am-I label | Correct on 1st, 2nd, 3rd floor, terrace, staircase, walkway |
+| Camera reset | Back at the start point |
+| Console | Only the blocked Google Fonts request (offline test browser) |
+
+Screenshots: `docs/screenshots/phaseC/C1_settings_and_where_label.jpg`, `C2_after_camera_reset.jpg`.
+| Entrance walkway (`npm run test:e2e:walkway`): from the start point round to the walkway, up, through the door, in three lanes (near the shop wall, middle, near the parking), in and out, at 60 fps and at 20 fps (slow laptop) | **PASS**. Screenshots and step log in `docs/screenshots/walkway/`. |
+| Full route regression (`npm run test:e2e:walk`): road → walkway → lobby → stairs up to the terrace → down → walkway → road, real key presses | **PASS**. Screenshots and step log in `docs/screenshots/phaseC/walk-route/`. |
+
+### Not tested here / remaining
+
+- Frame rate and the feel of the mouse on your laptop (the test browser uses software graphics).
+- Touch screens: the settings apply to touch look too, but no phone was tested.
+- The lift still does not run (Phase D).

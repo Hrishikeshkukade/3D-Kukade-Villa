@@ -526,6 +526,16 @@ export function groundHeight(x, z, y) {
   const onArrival = x >= 8 && x <= 9.28 && z >= 7.15 && z <= 7.45;
   if (inWell || onArrival) {
     let best = null; const k = LEVELF(y);
+    if (k === 0 && inWell) {
+      // Ground floor: the core has a solid slab at +0.75 under the first stair. A tread you can step
+      // onto (≤ 0.5 m up) is the floor; a flight high enough overhead (≥ 2.0 m clear below its
+      // underside) is walked under; anything in between is too low to pass. Before, the walker
+      // was put on the flight above the lobby door (3 m up) and stopped dead there.
+      const t = stairH(x, z, 0);
+      if (t == null) return 0.75;
+      if (t <= y + 0.5) return t;
+      return t - STAIR.waist - 0.75 >= 2.0 ? 0.75 : null;
+    }
     const consider = (h) => { if (h != null && (best == null || Math.abs(h - y) < Math.abs(best - y))) best = h; };
     for (const b of [k - 1, k]) if (b >= 0 && b <= 3) consider(stairH(x, z, b));
     // Arrival xz is also the lobby slab. Keep the nearer of the two so the floor below stays walkable.
@@ -556,6 +566,10 @@ export function groundHeight(x, z, y) {
 }
 export function roomAt(x, z, y) {
   const k = LEVELF(y);
+  // In the stair well (beside and behind the lift) on any floor: the staircase itself.
+  const onFloor = [0.75, lv(1), lv(2), lv(3), lv(4)].some((f) => Math.abs(y - f) < 0.05);
+  if (!onFloor && x >= 8 && x <= 12.5 && z > 7.45 && z <= 10.45 && !(x > 9.28 && x < 11.23 && z < 9.25)) return 'Staircase';
+  if (x >= 9.43 && x <= 11.08 && z > 7.45 && z < 9.10) return 'Lift';
   if (k >= 1 && k <= 3) {
     for (const r of L.ROOMS) if (inR(x, z, [r.x[0], r.x[1], r.z[0], r.z[1]])) return r.name;
     if (inR(x, z, [8.0, 12.5, 6.10, 10.45])) return 'Lift & Stair Lobby';
@@ -569,6 +583,6 @@ export function roomAt(x, z, y) {
     if (inR(x, z, [-1.3, 14.1, -2.6, 16.6])) return 'Forecourt';
     return 'Main Road';
   }
-  if (k === 4) return 'Terrace';
+  if (k === 4) return inR(x, z, [7.85, 12.65, 5.95, 10.60]) ? 'Lift & Stair Lobby' : 'Terrace';
   return null;
 }

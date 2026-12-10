@@ -1,0 +1,20 @@
+// Walking settings: speed and mouse sensitivity, remembered in this browser (localStorage).
+// Multipliers on the defaults in app.js (walk 1.4 m/s, Shift 2.8 m/s; look 0.0024 rad per pixel).
+export const NAV_DEFAULTS = Object.freeze({ speed: 1, sensitivity: 1, headBob: true });
+export const NAV_LIMITS = Object.freeze({ speed: [0.5, 2], sensitivity: [0.25, 3] });
+const KEY = 'kukade.nav.v1';
+
+const clamp = (v, [a, b], d) => (Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d);
+export function sanitize(o = {}) {
+  return {
+    speed: clamp(Number(o.speed), NAV_LIMITS.speed, NAV_DEFAULTS.speed),
+    sensitivity: clamp(Number(o.sensitivity), NAV_LIMITS.sensitivity, NAV_DEFAULTS.sensitivity),
+    headBob: o.headBob === undefined ? NAV_DEFAULTS.headBob : !!o.headBob,
+  };
+}
+export function loadNav(storage = globalThis.localStorage) {
+  try { return sanitize(JSON.parse(storage?.getItem(KEY) || '{}')); } catch { return sanitize(); }
+}
+export function saveNav(s, storage = globalThis.localStorage) {
+  try { storage?.setItem(KEY, JSON.stringify(sanitize(s))); } catch { /* private mode: keep in memory only */ }
+}

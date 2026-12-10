@@ -75,6 +75,15 @@
       </div>
       <label class="chk"><input type="checkbox" id="isolate" /> Show selected floor only</label>
     </div>
+    <details class="row" id="walkSet">
+      <summary>Walking settings</summary>
+      <label for="navSpeed">Walking speed <b id="navSpeedLbl">1.0×</b></label>
+      <input id="navSpeed" type="range" min="0.5" max="2" step="0.1" value="1" />
+      <label for="navSens">Mouse sensitivity <b id="navSensLbl">1.0×</b></label>
+      <input id="navSens" type="range" min="0.25" max="3" step="0.05" value="1" />
+      <label class="chk"><input type="checkbox" id="navBob" checked /> Head bob while walking</label>
+      <p class="set-note">Hold Shift to hurry. Reset camera (⟲, top right) takes you back to the start.</p>
+    </details>
   </aside>
 
   <!-- tour panel -->
@@ -112,6 +121,7 @@
   <div id="toast"></div>
   <div id="fade"></div>
   <canvas id="minimap" width="180" height="150" class="hidden"></canvas>
+  <div id="where" class="hidden" aria-live="polite"></div>
   <div id="hint" class="hidden"></div>
   <div id="joy" class="hidden"><div id="joyKnob"></div></div>
   <div id="loading">Loading…</div>
