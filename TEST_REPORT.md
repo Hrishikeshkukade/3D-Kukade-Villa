@@ -200,3 +200,27 @@ Screenshots: `docs/screenshots/phaseD/` (closed doors with display, call button 
 - Sound: the test browser has no speakers, so the chime and hum were not heard; only the on/off setting was tested.
 - Frame rate on your laptop and phones (the test browser uses software graphics).
 - The family characters do not use the lift yet (Phase E / J).
+
+### Phase D follow-up: pressing E at the lift (2026-12-11)
+
+Reported: "I am pressing E in front of lift but nothing is happening".
+
+Found:
+- E only worked when the exact centre of the screen was on the 4 cm call button. Standing in front of the door and pressing E did nothing.
+- After clicking a Walking settings slider or checkbox, the keyboard focus stayed on it and E was ignored.
+- The site also went live only 4 minutes before the report, so the browser may still have had the old files.
+
+Fixed:
+- Standing in the lobby in front of the lift door (up to about 1.3 m away, including just off the top stair) and roughly facing it is enough. The "E · Call the lift" prompt shows, and E calls the lift to your floor.
+- Aiming at the button still works too.
+- A focused setting no longer blocks E.
+- The hint bar mentions E.
+
+`npm run test:e2e:liftcall` (real app, real E key presses): **PASS, 34 / 34**.
+- 6 spots on each of the 5 floors are checked: straight in front looking level, looking at the floor, looking up at the display, left at an angle, right at an angle, and just off the top stair turned to the lift. All 30 show the prompt and call the lift.
+- Facing away from the door, or far away in the flat, does nothing.
+- E still works after clicking a Walking setting.
+- The console shows no app errors.
+
+Screenshot and log are in `docs/screenshots/phaseD-fix/`.
+Regression: `npm run test:e2e:phaseD` rerun on this fix: **PASS, 31 / 31**.
