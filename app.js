@@ -21,10 +21,11 @@ import { formatLabel } from './measure.js';
 import { sunTint } from './seasons.js';
 import { dressShrubs } from './realism.js';
 import { sunPosition } from './daylight.js';
+import { loadNav, saveNav } from './nav-settings.js';
 
 const $ = (id) => document.getElementById(id);
 // Shown on the welcome card, so a stale browser cache is easy to spot after an update.
-export const BUILD = '2026-12-10 · stairs and entrance fix';
+export const BUILD = '2026-12-10 · Phase C walking';
 $('build').textContent = 'Version ' + BUILD;
 const lv = L.levelY;
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -225,6 +226,7 @@ function assignPool(force) {
 }
 
 // ---------- player / walk ----------
+const nav = loadNav();
 const player = { x: 6.4, z: -4.6, feet: -0.3, yaw: Math.PI, pitch: 0.18, vx: 0, vz: 0 };
 const keys = {};
 const levelOf = (feet) => (feet < 2.5 ? 0 : Math.max(1, Math.min(4, Math.round((feet - 4.05) / 3.3) + 1)));
@@ -232,11 +234,23 @@ function playerLevel() { return levelOf(player.feet); }
 function blocked(x, z, feet) {
   const r = 0.22, ya = feet + 0.35, yb = feet + 1.75;
   for (const c of allColliders) {
-    if (c.y1 < ya || c.y0 > yb) continue;
+    if (c.off || c.y1 < ya || c.y0 > yb) continue;
     const nx = Math.max(c.x0, Math.min(x, c.x1)), nz = Math.max(c.z0, Math.min(z, c.z1));
     if ((nx - x) ** 2 + (nz - z) ** 2 < r * r) return true;
   }
   return false;
+}
+// How deep the body overlaps colliders (0 when clear). Used to let a walker who ended up inside
+// furniture (floor jump, end of the tour) step back out instead of being frozen.
+function overlap(x, z, feet) {
+  const r = 0.22, ya = feet + 0.35, yb = feet + 1.75; let sum = 0;
+  for (const c of allColliders) {
+    if (c.off || c.y1 < ya || c.y0 > yb) continue;
+    const nx = Math.max(c.x0, Math.min(x, c.x1)), nz = Math.max(c.z0, Math.min(z, c.z1));
+    const d = Math.hypot(nx - x, nz - z);
+    if (d < r) sum += r - d + (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 ? Math.min(x - c.x0, c.x1 - x, z - c.z0, c.z1 - z) : 0);
+  }
+  return sum;
 }
 // Zebra on the east road (site.js): stripes x 3.4–9.4, centred z −8.15, 8.4 m long.
 function onCrosswalk(x, z) {
@@ -249,8 +263,29 @@ function tryMove(nx, nz) {
   // (An old rule here refused any floor below +0.40 under the first-floor slab. That slab is
   // 3.90 m up, and the rule shut the lower steps of the entrance walkway, so it was removed.
   // The slab itself is a collider: see house.js slab().)
-  if (blocked(nx, nz, Math.max(h, player.feet))) return false;
+  const f = Math.max(h, player.feet);
+  if (blocked(nx, nz, f)) {
+    const now = overlap(player.x, player.z, player.feet);
+    if (!(now > 0 && overlap(nx, nz, f) < now - 1e-5)) return false; // only moves that get you out
+  }
   player.x = nx; player.z = nz; player.targetFeet = h; return true;
+}
+// Walking at an angle into the corner of a wall or column blocks both axes at once. Slide round
+// the corner instead: move along the tangent of the nearest blocking corner by the part of the
+// intended step that points that way. Head-on into a flat wall gives no tangent part: you stop.
+function cornerSlide(dx, dz) {
+  const feet = player.feet, ya = feet + 0.35, yb = feet + 1.75;
+  let best = null, bd = 0.3;
+  for (const c of allColliders) {
+    if (c.off || c.y1 < ya || c.y0 > yb) continue;
+    const nx = Math.max(c.x0, Math.min(player.x, c.x1)), nz = Math.max(c.z0, Math.min(player.z, c.z1));
+    const d = Math.hypot(player.x - nx, player.z - nz);
+    if (d > 1e-4 && d < bd) { bd = d; best = { nx: (player.x - nx) / d, nz: (player.z - nz) / d }; }
+  }
+  if (!best) return false;
+  const tx = -best.nz, tz = best.nx, along = dx * tx + dz * tz;
+  if (Math.abs(along) < 1e-5) return false;
+  return tryMove(player.x + tx * along, player.z + tz * along);
 }
 function resetPlayer() {
   // Forecourt in front of the steps, off the zebra (spawn used to be z −4.6, on the stripes).
@@ -267,30 +302,42 @@ function updateWalk(dt) {
   if (keys.KeyA || keys.ArrowLeft) fx -= 1; if (keys.KeyD || keys.ArrowRight) fx += 1;
   fx += joy.x; fz += -joy.y;
   const len = Math.hypot(fx, fz); if (len > 1) { fx /= len; fz /= len; }
-  const speed = keys.ShiftLeft || keys.ShiftRight ? 2.8 : 1.4;
+  const speed = (keys.ShiftLeft || keys.ShiftRight ? 2.8 : 1.4) * nav.speed;
   const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
   // forward = -z rotated by yaw
   const tx = (-sy * fz + cy * fx) * speed, tz = (-cy * fz - sy * fx) * speed;
   const a = 1 - Math.exp(-dt * 10);
   player.vx += (tx - player.vx) * a; player.vz += (tz - player.vz) * a;
   const dx = player.vx * dt, dz = player.vz * dt;
-  if (Math.abs(dx) > 1e-5 && !tryMove(player.x + dx, player.z)) player.vx = 0;
-  if (Math.abs(dz) > 1e-5 && !tryMove(player.x, player.z + dz)) player.vz = 0;
+  const okx = Math.abs(dx) > 1e-5 && tryMove(player.x + dx, player.z);
+  const okz = Math.abs(dz) > 1e-5 && tryMove(player.x, player.z + dz);
+  if (!okx) player.vx = 0;
+  if (!okz) player.vz = 0;
+  if (!okx && !okz && Math.hypot(dx, dz) > 1e-5) cornerSlide(dx, dz);
   if (player.targetFeet == null) player.targetFeet = groundHeight(player.x, player.z, player.feet) ?? player.feet;
   player.feet += (player.targetFeet - player.feet) * Math.min(1, dt * 12);
-  const bob = Math.hypot(player.vx, player.vz) > 0.2 ? Math.sin(performance.now() / 160) * 0.012 : 0;
+  const bob = nav.headBob && Math.hypot(player.vx, player.vz) > 0.2 ? Math.sin(performance.now() / 160) * 0.012 : 0;
   camera.position.set(player.x, player.feet + 1.6 + bob, player.z);
   camera.rotation.set(player.pitch, player.yaw, 0);
   if (state.started && !state.tour && playerLevel() !== state.floor) { state.floor = playerLevel(); syncFloorChips(); }
   // room toast
   const rn = roomAt(player.x, player.z, player.feet);
   if (rn && rn !== lastRoom) { lastRoom = rn; showToast(rn); }
+  setWhere(playerLevel(), rn);
+}
+// Always-visible "where am I": floor and room, under the minimap.
+const FLOOR_NAMES = ['Stilt (ground)', '1st floor', '2nd floor', '3rd floor', 'Terrace'];
+let whereTxt = '';
+function setWhere(k, room) {
+  const floor = FLOOR_NAMES[k] ?? '';
+  const txt = room && room !== floor && room !== 'Terrace' ? `<b>${floor}</b> · ${room}` : `<b>${floor}</b>`;
+  if (txt !== whereTxt) { whereTxt = txt; $('where').innerHTML = txt; }
 }
 function showToast(text) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800); }
 
 // mouse look (pointer lock, fallback drag)
 let dragging = false, lastX = 0, lastY = 0;
-const look = (dx, dy, s = 0.0024) => { player.yaw -= dx * s; player.pitch = Math.max(-1.3, Math.min(1.3, player.pitch - dy * s)); };
+const look = (dx, dy, s = 0.0024) => { s *= nav.sensitivity; player.yaw -= dx * s; player.pitch = Math.max(-1.3, Math.min(1.3, player.pitch - dy * s)); };
 renderer.domElement.addEventListener('click', () => { if (state.view === 'walk' && !state.tour && !isTouch && state.started) renderer.domElement.requestPointerLock?.(); });
 document.addEventListener('mousemove', (e) => {
   if (state.view !== 'walk' || state.tour) return;
@@ -396,6 +443,7 @@ function setView(v) {
   if (state.view === 'doll' && v !== 'tourdoll') { if (state.floor === 'all' || state.floor === 0) state.floor = 1; syncFloorChips(); setDollCam(); }
   if (state.view === 'plan') { if (state.floor === 'all') state.floor = 1; syncFloorChips(); setPlanCam(); }
   $('minimap').classList.toggle('hidden', state.view !== 'walk');
+  $('where').classList.toggle('hidden', state.view !== 'walk' || !!state.tour);
   $('joy').classList.toggle('hidden', !(state.view === 'walk' && isTouch && !state.tour));
   applyFloorVisibility(); updateHint();
 }
@@ -534,7 +582,7 @@ function startTour() {
   state.tour = { i: -1, paused: false, dwell: 0, inside: true, phase: 'idle', token: 0 };
   state.view = 'walk'; orbit.enabled = orbitO.enabled = false; activeCam = camera; camera.fov = 62; camera.updateProjectionMatrix();
   document.querySelectorAll('#viewSeg button').forEach((b) => b.classList.remove('on'));
-  $('tour').classList.remove('hidden'); $('minimap').classList.remove('hidden'); $('joy').classList.add('hidden');
+  $('tour').classList.remove('hidden'); $('minimap').classList.remove('hidden'); $('joy').classList.add('hidden'); $('where').classList.add('hidden');
   applyFloorVisibility(); updateHint();
   gotoStop(0);
 }
@@ -1361,6 +1409,16 @@ $('btnReset').onclick = () => {
   if (state.view === 'doll') setDollCam();
   if (state.view === 'plan') setPlanCam();
 };
+// walking settings
+function syncNavUI() {
+  $('navSpeed').value = nav.speed; $('navSpeedLbl').textContent = nav.speed.toFixed(1) + '×';
+  $('navSens').value = nav.sensitivity; $('navSensLbl').textContent = nav.sensitivity.toFixed(2).replace(/0$/, '') + '×';
+  $('navBob').checked = nav.headBob;
+}
+$('navSpeed').oninput = (e) => { nav.speed = parseFloat(e.target.value); saveNav(nav); syncNavUI(); };
+$('navSens').oninput = (e) => { nav.sensitivity = parseFloat(e.target.value); saveNav(nav); syncNavUI(); };
+$('navBob').onchange = (e) => { nav.headBob = e.target.checked; saveNav(nav); };
+syncNavUI();
 $('btnFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 $('btnPanel').onclick = () => $('panel').classList.toggle('collapsed');
 const tourBtnLabel = () => { const sm = innerWidth < 480; $('btnTour').textContent = state.tour ? (sm ? '■ End' : '■ End Tour') : (sm ? '▶ Tour' : '▶ Start Tour'); };
@@ -1415,4 +1473,4 @@ $('loading').classList.add('hidden');
 requestAnimationFrame(frame);
 Promise.all([loadFurniture(), extrasReady]).then(() => { const b = $('btnStart'); b.disabled = false; b.textContent = 'Start Exploring'; });
 // expose for debugging / automated checks
-window.__kukade = { extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, keys, roomAt, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders };
+window.__kukade = { extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, cornerSlide, nav, look, resetPlayer, keys, roomAt, updateWalk, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders };
