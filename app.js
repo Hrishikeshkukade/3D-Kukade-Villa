@@ -26,7 +26,7 @@ import { createElevator } from './elevator.js';
 
 const $ = (id) => document.getElementById(id);
 // Shown on the welcome card, so a stale browser cache is easy to spot after an update.
-export const BUILD = '2026-12-11 · Phase D lift';
+export const BUILD = '2026-12-11 · Phase D lift (E fix)';
 $('build').textContent = 'Version ' + BUILD;
 const lv = L.levelY;
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -354,7 +354,20 @@ function findFocus() {
   if (state.view !== 'walk' || state.tour || !state.started) return null;
   ray.setFromCamera(CENTER_NDC, camera);
   const hit = ray.intersectObjects(targetMeshes, false)[0];
-  return hit ? elevator.targets.find((t) => t.mesh === hit.object) : null;
+  if (hit) return elevator.targets.find((t) => t.mesh === hit.object);
+  return nearLiftDoor();
+}
+// Standing in the lobby in front of the lift door and facing it is enough to call the lift:
+// nobody should have to aim the screen centre at a 4 cm button.
+function nearLiftDoor() {
+  const p = player;
+  if (p.x < 8.0 || p.x > 11.6 || p.z < 5.9 || p.z > 7.36) return null;
+  const f = [0, 1, 2, 3, 4].find((n) => Math.abs(p.feet - lv(n)) < 0.3);
+  if (f == null) return null;
+  const toX = 10.25 - p.x, toZ = 7.36 - p.z, d = Math.hypot(toX, toZ) || 1;
+  const facing = (-Math.sin(p.yaw) * toX - Math.cos(p.yaw) * toZ) / d; // cos of angle to the door
+  if (facing < 0.5) return null;
+  return elevator.targets.find((t) => t.where === f);
 }
 function interact(t = focus) {
   if (!t) return false;
@@ -401,7 +414,11 @@ addEventListener('mouseup', () => (dragging = false));
 document.addEventListener('pointerlockchange', updateHint);
 addEventListener('keydown', (e) => {
   keys[e.code] = true; if (e.code === 'Space' && state.tour) togglePause();
-  if (e.repeat || state.view !== 'walk' || state.tour || !state.started || e.target.closest?.('input, select, textarea')) return;
+  // Ignore keys typed into a text box. A focused slider or checkbox (Walking settings) must not
+  // swallow E: before, E did nothing after you had touched a setting.
+  const typing = e.target.closest?.('textarea, select, input:not([type=checkbox]):not([type=range]):not([type=radio])');
+  if (e.repeat || state.view !== 'walk' || state.tour || !state.started || typing) return;
+  if (e.target.matches?.('input')) e.target.blur();
   if (e.code === 'KeyE') interact();
   else if (inLift() && LIFT_KEYS[e.code] != null) liftKey(LIFT_KEYS[e.code]);
 });
@@ -509,7 +526,7 @@ function updateHint() {
   const h = $('hint');
   let txt = '';
   if (state.tour) txt = '';
-  else if (state.view === 'walk') txt = isTouch ? 'Left stick to walk · drag right side to look' : document.pointerLockElement ? 'WASD / arrows to walk · Shift to hurry · Esc to free mouse' : 'Click to look around · WASD / arrows to walk · stairs go up';
+  else if (state.view === 'walk') txt = isTouch ? 'Left stick to walk · drag right side to look' : document.pointerLockElement ? 'WASD / arrows to walk · Shift to hurry · E to call the lift · Esc to free mouse' : 'Click to look around · WASD / arrows to walk · E at the lift door to call it';
   else if (state.view === 'doll') txt = isTouch ? 'Drag to rotate · pinch to zoom · two fingers to pan' : 'Drag to rotate · scroll to zoom · right-drag to pan';
   else txt = 'Drag to pan · scroll / pinch to zoom';
   h.textContent = txt; h.classList.toggle('hidden', !txt || !state.started);
