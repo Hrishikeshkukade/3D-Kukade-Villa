@@ -153,7 +153,8 @@ function opening(grp, o, Fl, top) {
     if (o.t !== 'opening') { P(a0, a0 + fw, Fl, Fl + head, n0 - 0.01, n1 + 0.01, fm); P(a1 - fw, a1, Fl, Fl + head, n0 - 0.01, n1 + 0.01, fm); P(a0, a1, Fl + head - fw, Fl + head, n0 - 0.01, n1 + 0.01, fm); }
     if (o.t === 'door') leaf(grp, o, Fl, o.hinge === 'b' ? a1 - fw : a0 + fw, o.hinge === 'b' ? -1 : 1, a1 - a0 - 2 * fw - 0.01, M.doorWood());
     if (o.t === 'double') { const half = (a1 - a0 - 2 * fw) / 2 - 0.01; leaf(grp, o, Fl, a0 + fw, 1, half, M.teak(), true); leaf(grp, o, Fl, a1 - fw, -1, half, M.teak(), true); }
-    if (o.t === 'lift') { P(a0 + fw, a1 - fw, Fl, Fl + head - fw, c - 0.02, c + 0.02, M.steel(), true); P((a0 + a1) / 2 - 0.005, (a0 + a1) / 2 + 0.005, Fl, Fl + head - fw, c - 0.025, c + 0.025, M.black()); }
+    // Lift: frame only. The sliding landing doors, and their colliders, belong to the working
+    // lift (elevator.js), which opens them when the car is at this floor.
     return;
   }
   const d0 = c - 0.04, d1 = c + 0.04, fm = M.alu();

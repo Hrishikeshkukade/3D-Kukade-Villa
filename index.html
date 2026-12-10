@@ -82,7 +82,8 @@
       <label for="navSens">Mouse sensitivity <b id="navSensLbl">1.0×</b></label>
       <input id="navSens" type="range" min="0.25" max="3" step="0.05" value="1" />
       <label class="chk"><input type="checkbox" id="navBob" checked /> Head bob while walking</label>
-      <p class="set-note">Hold Shift to hurry. Reset camera (⟲, top right) takes you back to the start.</p>
+      <label class="chk"><input type="checkbox" id="liftSound" checked /> Lift sounds (chime, doors, hum)</label>
+      <p class="set-note">Hold Shift to hurry. Reset camera (⟲, top right) takes you back to the start. Lift: look at the call button beside the lift door and press E; inside, press G, 1, 2, 3 or T.</p>
     </details>
   </aside>
 
@@ -123,6 +124,22 @@
   <canvas id="minimap" width="180" height="150" class="hidden"></canvas>
   <div id="where" class="hidden" aria-live="polite"></div>
   <div id="hint" class="hidden"></div>
+  <button id="act" class="hidden" type="button"></button>
+  <section id="liftPanel" class="hidden" aria-label="Lift buttons">
+    <div id="liftInd" aria-live="polite">G</div>
+    <div class="lp-floors">
+      <button data-f="4" type="button" title="Terrace (key T)">T</button>
+      <button data-f="3" type="button" title="3rd floor (key 3)">3</button>
+      <button data-f="2" type="button" title="2nd floor (key 2)">2</button>
+      <button data-f="1" type="button" title="1st floor (key 1)">1</button>
+      <button data-f="0" type="button" title="Stilt floor (key G)">G</button>
+    </div>
+    <div class="lp-doors">
+      <button data-cmd="open" type="button" title="Open doors (key O)" aria-label="Open doors">◀ ▶</button>
+      <button data-cmd="close" type="button" title="Close doors (key C)" aria-label="Close doors">▶ ◀</button>
+    </div>
+    <p class="lp-keys">Keys: G 1 2 3 T · O open · C close</p>
+  </section>
   <div id="joy" class="hidden"><div id="joyKnob"></div></div>
   <div id="loading">Loading…</div>
 

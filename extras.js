@@ -1,5 +1,7 @@
 // Optional scene extras. Each module is imported on its own.
 // A missing file, or a builder that throws, is skipped. This function does not throw.
+// The static lift car, call buttons and floor indicators (lift-car.js, buttons.js, indicator.js)
+// were replaced by the working lift in elevator.js, which app.js builds directly.
 const LOADERS = [
   () => import('./terrace.js').then((m) => m.buildTerrace),
   () => import('./lamps.js').then((m) => m.buildStreetLamps),
@@ -12,12 +14,9 @@ const LOADERS = [
   () => import('./shrubs.js').then((m) => m.buildShrubs),
   () => import('./tank.js').then((m) => m.buildTank),
   () => import('./ladder.js').then((m) => m.buildTankLadder),
-  () => import('./lift-car.js').then((m) => m.buildLiftCar),
-  () => import('./buttons.js').then((m) => m.buildCallButtons),
   () => import('./gatelight.js').then((m) => m.buildGateLight),
   () => import('./trees.js').then((m) => m.buildTrees),
   () => import('./rail.js').then((m) => m.buildTankRail),
-  () => import('./indicator.js').then((m) => m.buildFloorIndicator),
   () => import('./bollards.js').then((m) => m.buildBollards),
   () => import('./stops.js').then((m) => m.buildWheelStops),
   () => import('./doormat.js').then((m) => m.buildDoormat),

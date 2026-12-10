@@ -1,0 +1,31 @@
+version: Version 2026-12-11 · Phase D lift
+OK   start: car at G, doors closed (IDLE, floor 0)
+OK   2nd floor lobby, car away: W into the lift door stops at z 7.134 (door face 7.355 − body 0.22), feet 7.35
+OK   2nd floor shaft with the car away is not a floor (walkFloor = null)
+OK   ground lobby, looking at the call button: prompt "E · Call the lift"
+OK   E on the call button at G: doors opened (DOORS_OPEN) in 1.5 s
+OK   walked into the car: (10.25, 8.51) feet 0.75
+OK   inside the car the lift button panel is on screen
+OK   pressed 3: arrived at floor 3 with doors open after 15.7 s
+OK   doors stayed shut the whole time the car moved (max door 0)
+OK   rode with the car: feet never more than 0.0 mm off the car floor; now 10.650 (3rd floor 10.649999999999999)
+OK   display counted the floors on the way: [1,2,3]
+OK   state sequence: DOORS_CLOSING → MOVING → ARRIVED → DOORS_OPENING → DOORS_OPEN
+OK   walked out into the 3rd floor lobby: z 6.48, feet 10.65, label "3rd floor · Lift & Stair Lobby"
+OK   doors closed by themselves after the walker left (IDLE)
+OK   terrace: looking at "Call the lift", E (registered: true); DOORS_OPEN at 4; car came up and opened in 7.1 s
+OK   pressed G at the terrace: rode down to G (passed [3,2,1,0]), feet gap 0.0 mm
+OK   walked out at the Stilt lobby: z 6.58, feet 0.75
+OK   standing in the doorway for 12 s: doors still open (WAITING)
+OK   stepped away: doors closed (IDLE) after 3.1 s
+OK   E while not looking at a button does nothing (IDLE)
+OK   rider pressed T, landing call from 2: stops [2,4]
+OK   clicked panel button 1: registered [1], arrived at 1
+OK   clicked close-doors: DOORS_CLOSING
+OK   lift sounds off: {"speed":1,"sensitivity":1,"headBob":true,"liftSound":false}
+OK   tour park at floor 3: DOORS_OPEN
+OK   floor G: car away, lift door stops the walker at z 7.134
+OK   floor 1: car away, lift door stops the walker at z 7.134
+OK   floor 2: car away, lift door stops the walker at z 7.134
+OK   floor T: car away, lift door stops the walker at z 7.134
+OK   console errors (other than blocked web fonts): none
