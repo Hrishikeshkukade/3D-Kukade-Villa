@@ -57,6 +57,34 @@
       "max_bounces": 8,
       "noise_threshold": 0.03,
       "frame_step": 1
+    },
+    "fast720": {
+      "engine": "eevee",
+      "samples": 16,
+      "denoise": false,
+      "max_bounces": 0,
+      "noise_threshold": 0,
+      "frame_step": 1,
+      "haze": false,
+      "note": "Eevee: runs on Intel UHD / any laptop graphics. See FINAL_REPORT.md section 6.",
+      "resolution": [
+        1280,
+        720
+      ]
+    },
+    "fast720_vertical": {
+      "engine": "eevee",
+      "samples": 16,
+      "denoise": false,
+      "max_bounces": 0,
+      "noise_threshold": 0,
+      "frame_step": 1,
+      "haze": false,
+      "note": "Eevee: runs on Intel UHD / any laptop graphics. See FINAL_REPORT.md section 6.",
+      "resolution": [
+        720,
+        1280
+      ]
     }
   },
   "view_transform": "AgX",

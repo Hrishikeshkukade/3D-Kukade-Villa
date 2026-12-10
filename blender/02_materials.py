@@ -107,7 +107,20 @@ def add_translucency(mat, amount=0.35, tint=(0.35, 0.6, 0.12, 1.0)):
     mix = nt.nodes.new("ShaderNodeMixShader"); mix.inputs["Fac"].default_value = amount
     nt.links.new(p.outputs["BSDF"], mix.inputs[1])
     nt.links.new(tl.outputs["BSDF"], mix.inputs[2])
-    nt.links.new(mix.outputs["Shader"], o.inputs["Surface"])
+    out = mix
+    # The leaf-card cut-out lives in the Principled Alpha. The translucent half must be cut out too, or every card
+    # renders as a solid square. Move the alpha to a Transparent/shader mix around both.
+    if p.inputs["Alpha"].is_linked:
+        a = p.inputs["Alpha"].links[0].from_socket
+        nt.links.remove(p.inputs["Alpha"].links[0])
+        p.inputs["Alpha"].default_value = 1.0
+        cut = nt.nodes.new("ShaderNodeMixShader")
+        tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+        nt.links.new(a, cut.inputs["Fac"])
+        nt.links.new(tr.outputs["BSDF"], cut.inputs[1])
+        nt.links.new(mix.outputs["Shader"], cut.inputs[2])
+        out = cut
+    nt.links.new(out.outputs["Shader"], o.inputs["Surface"])
 
 
 def boost_saturation(mat, sat=1.5, val=0.75):

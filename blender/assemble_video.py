@@ -26,14 +26,27 @@ from shots import SHOTS, FPS, XFADE_FRAMES, frames  # noqa: E402
 
 FONT_SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
 FONT_SANS = "/usr/share/fonts/opentype/inter/Inter-Regular.otf"
+# Windows and macOS fonts, so the titles work without fontconfig
+SERIF_FALLBACKS = ["C:/Windows/Fonts/georgia.ttf", "C:/Windows/Fonts/times.ttf",
+                   "/System/Library/Fonts/Supplemental/Georgia.ttf", "/Library/Fonts/Georgia.ttf"]
+SANS_FALLBACKS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/segoeui.ttf",
+                  "C:/Windows/Fonts/arial.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf", "/Library/Fonts/Arial.ttf"]
 
 
-def find_font(preferred, fallbacks):
+def find_font(preferred, fallbacks, family="serif"):
     for p in [preferred] + fallbacks:
         if os.path.exists(p):
-            return p
-    out = subprocess.run(["fc-match", "-f", "%{file}", "serif"], capture_output=True, text=True).stdout.strip()
-    return out or preferred
+            return ffpath(p)
+    try:
+        out = subprocess.run(["fc-match", "-f", "%{file}", family], capture_output=True, text=True).stdout.strip()
+    except OSError:  # no fontconfig (Windows)
+        out = ""
+    return ffpath(out or preferred)
+
+
+def ffpath(p):
+    """A path that is safe inside an ffmpeg filter option: forward slashes, drive colon escaped (C\\:/Windows/...)."""
+    return p.replace("\\", "/").replace(":", "\\:")
 
 
 def esc(s):
@@ -107,8 +120,8 @@ def main():
     total = t_end if len(clips) > 1 else durs[0]
 
     if not a.no_titles:
-        serif = find_font(FONT_SERIF, [])
-        sans = find_font(FONT_SANS, ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"])
+        serif = find_font(FONT_SERIF, SERIF_FALLBACKS)
+        sans = find_font(FONT_SANS, SANS_FALLBACKS, "sans")
         big, mid, small = (int(H * 0.075), int(H * 0.032), int(H * 0.022)) if not vertical else (int(W * 0.1), int(W * 0.042), int(W * 0.03))
         cy = H // 2 if not vertical else int(H * 0.40)
         t0, t1 = 0.8, 5.2
@@ -130,12 +143,12 @@ def main():
         t_acc = 0.0
         caps = []
         for (s, _), d in zip(clips, durs):
-            caps.append(f"drawtext=fontfile='{find_font(FONT_SANS, [])}':text='{esc(s['title'])}':fontsize={int(H * 0.024)}:fontcolor=white@0.9:x={int(W * 0.04)}:y=h-{int(H * 0.08)}:enable='between(t,{t_acc + 0.8:.2f},{t_acc + min(d, 4.5):.2f})':shadowcolor=black@0.5:shadowx=1:shadowy=1")
+            caps.append(f"drawtext=fontfile='{find_font(FONT_SANS, SANS_FALLBACKS, "sans")}':text='{esc(s['title'])}':fontsize={int(H * 0.024)}:fontcolor=white@0.9:x={int(W * 0.04)}:y=h-{int(H * 0.08)}:enable='between(t,{t_acc + 0.8:.2f},{t_acc + min(d, 4.5):.2f})':shadowcolor=black@0.5:shadowx=1:shadowy=1")
             t_acc += d - xf
         filt.append(f"[{last}]{','.join(caps)}[vc]")
         last = "vc"
 
-    out = a.out or os.path.join(ROOT, "renders", ("Kukade_Residency_teaser_%ds" % a.teaser if a.teaser else "Kukade_Residency") + (f"_vertical_{W}x{H}" if vertical else f"_{H}p") + ("" if a.preset.startswith("final") else "_" + a.preset) + ".mp4")
+    out = a.out or os.path.join(ROOT, "renders", ("Kukade_Residency_teaser_%ds" % a.teaser if a.teaser else "Kukade_Residency") + (f"_vertical_{W}x{H}" if vertical else f"_{H}p") + ("" if a.preset.startswith(("final", "fast")) else "_" + a.preset) + ".mp4")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     if a.audio:
         cmd += ["-i", a.audio]
