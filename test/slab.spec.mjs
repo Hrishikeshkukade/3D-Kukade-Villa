@@ -32,6 +32,7 @@ function geom() {
     setAttribute() { return g; },
     computeVertexNormals() {},
     applyMatrix4() { return g; },
+    applyQuaternion() { return g; },
     clone() { return geom(); },
   };
   return g;
@@ -55,6 +56,15 @@ class Color {
   }
 }
 class Vector2 { constructor(x = 0, y = 0) { this.x = x; this.y = y; } set(x, y) { this.x = x; this.y = y; return this; } }
+class Vector3 {
+  constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+  clone() { return new Vector3(this.x, this.y, this.z); }
+  sub(v) { this.x -= v.x; this.y -= v.y; this.z -= v.z; return this; }
+  normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; }
+  distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); }
+  lerp(v, t) { this.x += (v.x - this.x) * t; this.y += (v.y - this.y) * t; this.z += (v.z - this.z) * t; return this; }
+}
+class Quaternion { setFromUnitVectors() { return this; } }
 class Matrix4 { copy() { return this; } invert() { return this; } multiplyMatrices() { return this; } }
 class Material { constructor(p = {}) { Object.assign(this, p); this.userData = {}; this.uuid = 'mat'; } }
 class MeshStandardMaterial extends Material {}
@@ -94,7 +104,7 @@ const MathUtils = { degToRad(d) { return d * Math.PI / 180; } };
 const RepeatWrapping = 1000, LinearFilter = 1006, LinearMipmapLinearFilter = 1008;
 const NoColorSpace = '', SRGBColorSpace = 'srgb', DoubleSide = 2;
 export {
-  Vector2, Matrix4, Color, MeshStandardMaterial, MeshPhysicalMaterial, CanvasTexture,
+  Vector2, Vector3, Quaternion, Matrix4, Color, MeshStandardMaterial, MeshPhysicalMaterial, CanvasTexture,
   BoxGeometry, PlaneGeometry, CylinderGeometry, IcosahedronGeometry, BufferGeometry,
   Shape, ShapeGeometry, Float32BufferAttribute, Group, Mesh, MathUtils,
   RepeatWrapping, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, SRGBColorSpace, DoubleSide,

@@ -1,5 +1,5 @@
 // Floor indicator above the lift door at each lobby landing. Built once.
-// Ground lobby reads G. Flats read 1, 2 and 3. Opening X 9.80–10.70.
+// Ground lobby reads G. Flats read 1, 2 and 3. Terrace reads T. Opening X 9.80–10.70.
 import * as L from './layout.js';
 
 const PLATE_W = 0.36;
@@ -31,7 +31,7 @@ export function buildFloorIndicator(THREE) {
   const grp = new THREE.Group();
   grp.name = 'lift-floor-indicator';
   const plateMat = new THREE.MeshStandardMaterial({ color: '#b7bec2', roughness: 0.4, metalness: 0.5 });
-  const floors = [[0, 'G'], [1, '1'], [2, '2'], [3, '3']];
+  const floors = [[0, 'G'], [1, '1'], [2, '2'], [3, '3'], [4, 'T']];
 
   for (const [n, label] of floors) {
     const y = L.levelY(n) + door.head + PLATE_H / 2 + 0.06;

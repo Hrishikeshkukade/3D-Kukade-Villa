@@ -186,6 +186,8 @@ export const GROUND = {
 // ---------- terrace ----------
 export const TERRACE = {
   headroom: { x: [7.85, 12.65], z: [5.95, 10.60], top: 17.25, door: [8.13, 9.37] },
+  // wall closing the stair well beside the lift at terrace level (south of the shaft, over flight 1)
+  wellWall: [11.23, 12.50, 7.45, 7.60],
   barRailings: [ // 3-bar MS railings instead of solid parapet (front-middle and north window bays)
     { axis: 'x', c: 0.27, from: 3.25, to: 7.85 }, { axis: 'z', c: 0.82, from: 2.65, to: 5.05 }, { axis: 'z', c: 0.82, from: 11.42, to: 13.83 },
   ],

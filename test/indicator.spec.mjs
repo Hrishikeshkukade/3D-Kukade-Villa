@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildFloorIndicator } from '../indicator.js';
 
-test('lobby indicators show G on the ground and 1, 2, 3 on the flats', () => {
+test('lobby indicators show G on the ground, 1, 2, 3 on the flats and T on the terrace', () => {
   globalThis.document = {
     createElement() {
       return { getContext() { return { fillRect() {}, fillText() {} }; } };
@@ -28,5 +28,5 @@ test('lobby indicators show G on the ground and 1, 2, 3 on the flats', () => {
   };
   const group = buildFloorIndicator(THREE);
   const plates = group.children.filter((child) => String(child.name).startsWith('lobby-indicator-'));
-  assert.deepEqual(plates.map((plate) => plate.userData.floor), ['G', '1', '2', '3']);
+  assert.deepEqual(plates.map((plate) => plate.userData.floor), ['G', '1', '2', '3', 'T']);
 });

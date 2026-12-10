@@ -142,6 +142,7 @@ function opening(grp, o, Fl, top) {
   const P = (b0, b1, y0, y1, m0, m1, material, col) => (alongX ? add(grp, b0, b1, y0, y1, m0, m1, material, col) : add(grp, m0, m1, y0, y1, b0, b1, material, col));
   const wr = (b0, b1) => (alongX ? [b0, b1, n0, n1] : [n0, n1, b0, b1]);
   const sill = o.sill || 0, head = o.head || 2.1;
+  if (o.t === 'lift' && Fl < lv(4) - 0.01) top = Fl < lv(1) ? lv(1) : Fl + L.LEVELS.floorToFloor; // shaft front wall, no slab gap
   if (o.t !== 'box') {
     if (sill > 0) wallBox(grp, wr(a0, a1), Fl, Fl + sill, fin);
     wallBox(grp, wr(a0, a1), Fl + head, top, fin, false);
@@ -248,18 +249,58 @@ function slab(grp, Fl, rects) {
 }
 
 // ---------- stair (21 risers × 157 mm, from the staircase detail) ----------
+// U-shaped stair wrapped round the lift: flight 1 (+z, south side), landing, flight 2 (−x, rear),
+// landing, flight 3 (−z, north side) arriving in the next floor's lobby at x 8.00–9.28.
+// Each tread is a 0.30 m-deep block whose underside follows the flight (stepped soffit), and each
+// landing is a 150 mm slab. The flight one storey up therefore leaves full headroom over this one.
+// (It used to be solid from the floor up, which stacked into a 3.3 m wall in every lobby, in front
+// of the flat's main door and beside the lift, and closed the way down.)
 const R = L.LEVELS.riser;
+export const STAIR = { waist: 0.32, landing: 0.15, railH: 0.9 };
+function step(grp, x0, x1, z0, z1, top, Fl, material) {
+  add(grp, x0, x1, Math.max(Fl - L.LEVELS.slab, top - STAIR.waist), top, z0, z1, material);
+}
 function stairs(grp, Fl) {
   const st = themeMats.stone;
-  for (let i = 0; i < 6; i++) add(grp, 11.23, 12.50, Fl, Fl + (i + 1) * R, 7.45 + i * 0.3, 7.75 + i * 0.3, st);
-  add(grp, 11.15, 12.50, Fl, Fl + 7 * R, 9.25, 10.45, st);
-  for (let i = 0; i < 6; i++) add(grp, 11.15 - (i + 1) * 0.3, 11.15 - i * 0.3, Fl, Fl + (8 + i) * R, 9.25, 10.45, st);
-  add(grp, 8.00, 9.35, Fl, Fl + 14 * R, 9.25, 10.45, st);
-  for (let i = 0; i < 6; i++) add(grp, 8.00, 9.28, Fl, Fl + (15 + i) * R, 8.95 - i * 0.3, 9.25 - i * 0.3, st);
-  add(grp, 8.00, 9.28, Fl, Fl + 21 * R - 0.003, 7.15, 7.45, st);
-  // SS + glass handrail along the lift side
-  for (const [x0, x1, z0, z1] of [[11.20, 11.23, 7.45, 9.25], [9.28, 11.15, 9.22, 9.25], [9.28, 9.31, 7.45, 9.25]]) add(grp, x0, x1, Fl + 0.9, Fl + 2.9, z0, z1, M.steel());
+  for (let i = 0; i < 6; i++) step(grp, 11.23, 12.50, 7.45 + i * 0.3, 7.75 + i * 0.3, Fl + (i + 1) * R, Fl, st);
+  add(grp, 11.15, 12.50, Fl + 7 * R - STAIR.landing, Fl + 7 * R, 9.25, 10.45, st);
+  for (let i = 0; i < 6; i++) step(grp, 11.15 - (i + 1) * 0.3, 11.15 - i * 0.3, 9.25, 10.45, Fl + (8 + i) * R, Fl, st);
+  add(grp, 8.00, 9.35, Fl + 14 * R - STAIR.landing, Fl + 14 * R, 9.25, 10.45, st);
+  for (let i = 0; i < 6; i++) step(grp, 8.00, 9.28, 8.95 - i * 0.3, 9.25 - i * 0.3, Fl + (15 + i) * R, Fl, st);
+  // The 21st riser lands on the next floor's lobby slab (FLAT_SLAB covers z ≤ 7.45), so no block here.
+  stairRails(grp, Fl);
   LAMPS.push({ x: 10.25, y: Fl + CEIL - 0.05, z: 6.8, type: 'ceiling' });
+}
+// Round SS handrails, 900 mm above the nosing line, wall-mounted on brackets: one on the lift
+// side and one on the outer wall of every flight.
+function rail(grp, a, b, material) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), len = A.distanceTo(B);
+  const g = new THREE.CylinderGeometry(0.021, 0.021, len, 10);
+  g.translate(0, len / 2, 0);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()));
+  g.translate(A.x, A.y, A.z);
+  const m = new THREE.Mesh(g, material); m.castShadow = true; grp.add(m);
+  // brackets back to the wall every ~0.9 m
+  const n = Math.max(2, Math.round(len / 0.9));
+  for (let i = 0; i <= n; i++) {
+    if (i === 0 || i === n) continue;
+    const p = A.clone().lerp(B, i / n);
+    const bg = new THREE.CylinderGeometry(0.008, 0.008, 0.07, 6); bg.translate(p.x, p.y - 0.045, p.z);
+    grp.add(new THREE.Mesh(bg, material));
+  }
+}
+function stairRails(grp, Fl) {
+  const s = M.steel(), h = STAIR.railH, y = (r) => Fl + r * R + h;
+  const off = 0.06;
+  // flight 1 along +z: risers 1..6 between z 7.45 and 9.25
+  rail(grp, [11.23 + off, y(1), 7.45], [11.23 + off, y(7), 9.25], s);
+  rail(grp, [12.50 - off, y(1), 7.45], [12.50 - off, y(7), 9.25], s);
+  // flight 2 along −x: risers 8..13 between x 11.15 and 9.35
+  rail(grp, [11.15, y(8), 9.25 + off], [9.35, y(14), 9.25 + off], s);
+  rail(grp, [11.15, y(8), 10.45 - off], [9.35, y(14), 10.45 - off], s);
+  // flight 3 along −z: risers 15..20 between z 9.25 and 7.45
+  rail(grp, [9.28 - off, y(15), 9.25], [9.28 - off, y(21), 7.45], s);
+  rail(grp, [8.00 + off, y(15), 9.25], [8.00 + off, y(21), 7.45], s);
 }
 
 function lampDisc(grp, x, y, z, r = 0.08) { const g = new THREE.CylinderGeometry(r, r, 0.02, 16); g.translate(x, y, z); grp.add(new THREE.Mesh(g, lampMat())); }
@@ -317,7 +358,9 @@ function buildFlat(n) {
   const slopeZs = [[1.32, 2.60], [5.10, 6.10], [13.88, 15.26]];
   for (const w of L.FLAT_WALLS) {
     const sloped = w[4] === 'greyFrame' && w[0] === 0.15 && w[1] === 0.75 && slopeZs.some(([a, b]) => a === w[2] && b === w[3]);
-    wallBox(grp, w, Fl, sloped ? top - 0.92 : top, w[4]);
+    // Lift shaft walls stand in the open well, where there is no slab: run them up to the next
+    // floor so the shaft has no 150 mm slit at every slab level.
+    wallBox(grp, w, Fl, sloped ? top - 0.92 : w[4] === 'lift' ? Fl + L.LEVELS.floorToFloor : top, w[4]);
   }
   for (const o of L.FLAT_OPENINGS) opening(grp, o, Fl, top);
   for (const r of L.ROOMS) {
@@ -342,7 +385,7 @@ function buildFlat(n) {
 function buildGround() {
   const grp = new THREE.Group(); grp.name = 'level0';
   const G = L.GROUND, Fl = lv(0), top = lv(1) - L.LEVELS.slab; // 3.90 slab soffit
-  for (const w of G.walls) wallBox(grp, w, 0, top, w[4] === 'int' ? 'int' : w[4]);
+  for (const w of G.walls) wallBox(grp, w, 0, w[4] === 'lift' ? lv(1) : top, w[4] === 'int' ? 'int' : w[4]);
   for (const o of G.openings) opening(grp, o, Fl, top);
   // shop fronts: rolling shutters (raised) with shutter boxes, and front beam
   for (const [a, b] of G.shutters) {
@@ -396,6 +439,13 @@ function buildTerrace() {
   wallBox(grp, [hr.x[1] - 0.15, hr.x[1], hr.z[0], hr.z[1]], Fl, ht, 's');
   wallBox(grp, [hr.x[0], hr.x[1], hr.z[1] - 0.15, hr.z[1]], Fl, ht, 'w');
   for (const w of L.FLAT_WALLS.filter((w) => w[4] === 'lift')) wallBox(grp, w, Fl, ht, 'lift');
+  // The lift serves the terrace too: landing door, frame and lintel like the floors below.
+  opening(grp, L.FLAT_OPENINGS.find((o) => o.tag === 'LIFT'), Fl, ht);
+  // Stair well beside the lift (above flight 1 of the 3rd-floor stair) was open to a 3 m drop
+  // with nothing round it. Close it with a wall on a 150 mm edge beam, full height of the room.
+  const tw = L.TERRACE.wellWall;
+  add(grp, tw[0], tw[1], Fl - L.LEVELS.slab, Fl, tw[2], tw[3], M.concrete());
+  wallBox(grp, tw, Fl, ht, 'int');
   add(grp, hr.x[0] - 0.05, hr.x[1] + 0.05, ht, hr.top, hr.z[0] - 0.05, hr.z[1] + 0.05, FM.e());
   grp.add(floorPlane(8.0, 12.5, 6.10, 7.45, Fl + 0.006, themeMats.stone));
   LAMPS.push({ x: 10.25, y: ht - 0.05, z: 6.8, type: 'ceiling' });
@@ -452,7 +502,9 @@ export function buildHouse() {
 // ---------- walkable heights ----------
 const inR = (x, z, r) => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3];
 // Tread index for a 0.30 m run. Returns 0..5, or -1 off the six treads.
-const tread = (d) => { const i = Math.floor(d / 0.3 + 1e-9); return i >= 0 && i <= 5 ? i : -1; };
+// Inclusive at both ends: a point a hair past the last nosing (floating-point drift while walking)
+// used to fall between the flight and the landing and read as "no floor".
+const tread = (d) => (d < -1e-6 || d > 1.8 + 1e-6 ? -1 : Math.min(5, Math.max(0, Math.floor(d / 0.3 + 1e-9))));
 // Heights are the tread tops from stairs(): 1R–6R, landing 7R, 8R–13R, landing 14R, 15R–20R, arrival 21R.
 function stairH(x, z, b) {
   const Fb = lv(b);
@@ -460,7 +512,8 @@ function stairH(x, z, b) {
   if (x >= 11.23 && x <= 12.50 && (i = tread(z - 7.45)) >= 0) return Fb + (i + 1) * R;
   if (z >= 9.25 && z <= 10.45 && (i = tread(11.15 - x)) >= 0) return Fb + (8 + i) * R;
   if (x >= 8 && x <= 9.28 && (i = tread(9.25 - z)) >= 0) return Fb + (15 + i) * R;
-  if (x >= 8 && x <= 9.28 && z >= 7.15 && z <= 7.45) return Fb + 21 * R - 0.003;
+  // Arrival: the next floor's lobby itself (21 × 157 = 3.297, the last riser takes up the 3 mm).
+  if (x >= 8 && x <= 9.28 && z >= 7.15 && z <= 7.45 + 1e-6) return Fb + L.LEVELS.floorToFloor; // tolerance: tread() rounds 7.45+ε to the 7th tread
   if (x >= 11.15 && x <= 12.50 && z >= 9.25 && z <= 10.45) return Fb + 7 * R;
   if (x >= 8 && x <= 9.35 && z >= 9.25 && z <= 10.45) return Fb + 14 * R;
   return null;
