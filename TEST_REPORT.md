@@ -144,3 +144,59 @@ Screenshots: `docs/screenshots/phaseC/C1_settings_and_where_label.jpg`, `C2_afte
 - Frame rate and the feel of the mouse on your laptop (the test browser uses software graphics).
 - Touch screens: the settings apply to touch look too, but no phone was tested.
 - The lift still does not run (Phase D).
+
+## Phase D: working lift (2026-12-11)
+
+### Implemented
+
+- One lift car that really travels the shaft between all five stops: Stilt (G), 1st, 2nd, 3rd and Terrace (T). 1.0 m/s with smooth start and stop.
+- Sliding steel doors, centre-opening, on the car and on every landing. Only the landing where the car stands opens. Closed doors are solid (you cannot walk through or fall into the shaft).
+- Call button beside the lift door on every floor: look at it and press **E** (or tap the prompt on a phone). It lights orange until the car arrives.
+- Inside the car: button panel on the side wall (G 1 2 3 T, open, close; look at a button and press E), plus an on-screen panel with the same buttons and keys **G 1 2 3 T**, **O** open, **C** close.
+- Floor display above every landing door and inside the car, with an up or down arrow while moving.
+- You ride with the car: your feet stay on its floor the whole trip.
+- Doors stay open while somebody stands in the doorway, and close by themselves 4 s after.
+- Several calls are served in the direction of travel (rider going up to T, call from 2: it stops at 2 first).
+- Sounds made in the browser (no audio files): button beep, door motor, travel hum, arrival chime. "Lift sounds" switch in Walking settings, remembered.
+- Fault handling in the logic (door held too long, run timeout): the car levels at the nearest floor and opens so nobody is trapped.
+- The guided tour puts the car at the floor it steps out on, doors open.
+- Speed, door time, wait time and start floor are in `LIFT_CONFIG` (`elevator.js`).
+
+### Files changed
+
+`elevator.js` (new: car, doors, buttons, displays, colliders, floor under the walker), `elevator-logic.js` (new: state machine), `sfx.js` (new: sounds), `app.js` (lift in the frame loop, E / tap interaction, lift keys and panel, lift sounds setting, version line), `house.js` (the old static closed lift door removed; the frame stays), `extras.js` (the static car, buttons and indicator replaced by the working lift; those files are kept), `nav-settings.js` (lift sounds), `index.html`, `style.css`, tests: `test/elevator-logic.spec.mjs` (new, 13 tests), `test/nav-settings.spec.mjs`, `test/e2e/phaseD.mjs` (new), `package.json`.
+
+### Results
+
+`npm test`: 74 / 74 pass.
+
+`npm run test:e2e:phaseD` (real app; real key presses E, W, 3, G, T; real mouse clicks on the on-screen panel; the app's own walk and lift steps at 60 fps): **PASS, 31 / 31**
+
+| Check | Result |
+|---|---|
+| Start | Car at G, doors closed |
+| Lift door on every floor where the car is not | Stops the walker at the door face (G, 1, 2, 3 checked against the door, T too); the empty shaft is not a floor |
+| Looking at the call button | Prompt "E · Call the lift" |
+| E at G (car already there) | Doors open in 1.5 s |
+| Walk in, press 3 | Doors close, car rides up, display counts 1, 2, 3, arrives in 15.7 s, doors open |
+| While moving | Doors fully shut the whole time; walker's feet 0.0 mm off the car floor |
+| Walk out at 3 | Standing in the 3rd floor lobby, label "3rd floor · Lift & Stair Lobby"; doors close by themselves |
+| Terrace: E on the call button | Car comes up from 3 and opens (7.1 s) |
+| Press G at the terrace | Rides down, display 3, 2, 1, G; walk out at the Stilt lobby |
+| Standing in the doorway 12 s | Doors stay open; step away and they close in 3.1 s |
+| E while not looking at a button | Nothing happens |
+| Rider presses T, call from 2 | Stops at 2, then T |
+| Click "1" on the on-screen panel, then "close doors" | Goes to 1; doors start closing |
+| Lift sounds switch | Off and remembered |
+| Tour jump to floor 3 | Car waits there, doors open |
+| Console | Only the blocked Google Fonts request (offline test browser) |
+
+Regression: `npm run test:e2e:phaseB` **PASS**, `npm run test:e2e:phaseC` **PASS** (including the closed lift door wall check), `npm run test:e2e:walkway` **PASS**.
+
+Screenshots: `docs/screenshots/phaseD/` (closed doors with display, call button prompt, doors open at G, inside the car with its button panel, arrived at 3, terrace doors open, 1st floor lobby after the ride) and the step log `phaseD-log.txt`.
+
+### Not tested here / remaining
+
+- Sound: the test browser has no speakers, so the chime and hum were not heard; only the on/off setting was tested.
+- Frame rate on your laptop and phones (the test browser uses software graphics).
+- The family characters do not use the lift yet (Phase E / J).

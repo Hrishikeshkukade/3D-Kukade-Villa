@@ -22,10 +22,11 @@ import { sunTint } from './seasons.js';
 import { dressShrubs } from './realism.js';
 import { sunPosition } from './daylight.js';
 import { loadNav, saveNav } from './nav-settings.js';
+import { createElevator } from './elevator.js';
 
 const $ = (id) => document.getElementById(id);
 // Shown on the welcome card, so a stale browser cache is easy to spot after an update.
-export const BUILD = '2026-12-10 · Phase C walking';
+export const BUILD = '2026-12-11 · Phase D lift';
 $('build').textContent = 'Version ' + BUILD;
 const lv = L.levelY;
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -123,6 +124,11 @@ scene.add(site.group);
 const siteColliders = [...streetColliders, ...(site.colliders || []).filter((c) => !streetColliders.includes(c))];
 house.levels.forEach((g) => scene.add(g));
 scene.add(house.site);
+// Working lift (Phase D). Landing doors, call buttons and displays hang on their floor's level
+// group so they hide with it; the car is its own group.
+const elevator = createElevator(THREE, { levelY: lv, config: { sound: loadNav().liftSound } });
+scene.add(elevator.group);
+elevator.landingGroups.forEach((g, f) => house.levels[f].add(g));
 const lampMats = new Set(), allMats = new Set();
 let envFactor = 1;
 let FURN = { groups: [], colliders: [], lamps: [] };
@@ -153,11 +159,11 @@ async function loadFurniture() {
     FURN.lamps.push(...gr.lamps.map((l) => ({ ...l, level: 0 })));
   } catch (e) { console.error('furniture build error', e); }
   collectLampMats(scene);
-  allColliders = [...house.colliders, ...FURN.colliders, ...siteColliders];
+  allColliders = [...house.colliders, ...elevator.colliders, ...FURN.colliders, ...siteColliders];
   allLamps = [...house.lamps, ...FURN.lamps];
   setTime(state.time); renderer.shadowMap.needsUpdate = true;
 }
-let allColliders = [...house.colliders, ...siteColliders];
+let allColliders = [...house.colliders, ...elevator.colliders, ...siteColliders];
 let allLamps = [...house.lamps];
 
 // ---------- time of day ----------
@@ -256,9 +262,11 @@ function overlap(x, z, feet) {
 function onCrosswalk(x, z) {
   return x >= 3.15 && x <= 9.65 && z <= -3.85 && z >= -12.5;
 }
+// Floor under the walker: the lift car inside the shaft, the house everywhere else.
+function walkFloor(x, z, y) { const e = elevator.floorAt(x, z, y); return e === undefined ? groundHeight(x, z, y) : e; }
 function tryMove(nx, nz) {
   if (onCrosswalk(nx, nz)) return false;
-  const h = groundHeight(nx, nz, player.feet);
+  const h = walkFloor(nx, nz, player.feet);
   if (h == null || h - player.feet > 0.5 || player.feet - h > 1.2) return false;
   // (An old rule here refused any floor below +0.40 under the first-floor slab. That slab is
   // 3.90 m up, and the rule shut the lower steps of the entrance walkway, so it was removed.
@@ -314,8 +322,10 @@ function updateWalk(dt) {
   if (!okx) player.vx = 0;
   if (!okz) player.vz = 0;
   if (!okx && !okz && Math.hypot(dx, dz) > 1e-5) cornerSlide(dx, dz);
-  if (player.targetFeet == null) player.targetFeet = groundHeight(player.x, player.z, player.feet) ?? player.feet;
+  if (player.targetFeet == null) player.targetFeet = walkFloor(player.x, player.z, player.feet) ?? player.feet;
   player.feet += (player.targetFeet - player.feet) * Math.min(1, dt * 12);
+  // Riding the lift: stand on the car floor exactly, so you move with it.
+  if (elevator.inCar(player.x, player.z, player.feet)) player.feet = player.targetFeet = elevator.logic.y;
   const bob = nav.headBob && Math.hypot(player.vx, player.vz) > 0.2 ? Math.sin(performance.now() / 160) * 0.012 : 0;
   camera.position.set(player.x, player.feet + 1.6 + bob, player.z);
   camera.rotation.set(player.pitch, player.yaw, 0);
@@ -335,6 +345,48 @@ function setWhere(k, room) {
 }
 function showToast(text) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800); }
 
+// ---------- interaction: look at a button and press E (or tap the prompt) ----------
+const ray = new THREE.Raycaster(); ray.far = 2.2;
+const CENTER_NDC = new THREE.Vector2(0, 0);
+const targetMeshes = elevator.targets.map((t) => t.mesh);
+let focus = null;
+function findFocus() {
+  if (state.view !== 'walk' || state.tour || !state.started) return null;
+  ray.setFromCamera(CENTER_NDC, camera);
+  const hit = ray.intersectObjects(targetMeshes, false)[0];
+  return hit ? elevator.targets.find((t) => t.mesh === hit.object) : null;
+}
+function interact(t = focus) {
+  if (!t) return false;
+  t.action(); showToast(t.label === 'Call the lift' ? 'Lift called' : t.label);
+  return true;
+}
+const inLift = () => state.view === 'walk' && !state.tour && state.started && elevator.inCar(player.x, player.z, player.feet);
+// Inside the car: G, 1, 2, 3, T pick a floor; O opens, C closes.
+const LIFT_KEYS = { KeyG: 0, Digit0: 0, Digit1: 1, Digit2: 2, Digit3: 3, KeyT: 4, Digit4: 4, KeyO: 'open', KeyC: 'close' };
+function liftKey(k) {
+  if (k === 'open') { elevator.openDoors(); showToast('Open doors'); return; }
+  if (k === 'close') { elevator.closeDoors(); showToast('Close doors'); return; }
+  const r = elevator.press(k);
+  showToast(r.reason === 'here' ? `Already at ${elevator.labels[k]}` : `Going to ${['Stilt floor (G)', '1st floor', '2nd floor', '3rd floor', 'Terrace (T)'][k]}`);
+}
+let actTxt = '', panelShown = false;
+function updateInteract() {
+  focus = findFocus();
+  const txt = focus ? `${isTouch ? 'Tap' : 'E'} · ${focus.label}` : '';
+  if (txt !== actTxt) { actTxt = txt; $('act').textContent = txt; $('act').classList.toggle('hidden', !txt); }
+  const show = inLift();
+  if (show !== panelShown) { panelShown = show; $('liftPanel').classList.toggle('hidden', !show); }
+  if (show) {
+    const st = elevator.status();
+    document.querySelectorAll('#liftPanel [data-f]').forEach((b) => b.classList.toggle('lit', st.queue.includes(+b.dataset.f) || st.target === +b.dataset.f));
+    const ind = $('liftInd'); const v = `${st.dir > 0 && st.state === 'MOVING' ? '▲ ' : st.dir < 0 && st.state === 'MOVING' ? '▼ ' : ''}${st.shown}`;
+    if (ind.textContent !== v) ind.textContent = v;
+  }
+}
+$('act').onclick = () => interact();
+document.querySelectorAll('#liftPanel button').forEach((b) => (b.onclick = () => liftKey(b.dataset.f != null ? +b.dataset.f : b.dataset.cmd)));
+
 // mouse look (pointer lock, fallback drag)
 let dragging = false, lastX = 0, lastY = 0;
 const look = (dx, dy, s = 0.0024) => { s *= nav.sensitivity; player.yaw -= dx * s; player.pitch = Math.max(-1.3, Math.min(1.3, player.pitch - dy * s)); };
@@ -347,7 +399,12 @@ document.addEventListener('mousemove', (e) => {
 renderer.domElement.addEventListener('mousedown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
 addEventListener('mouseup', () => (dragging = false));
 document.addEventListener('pointerlockchange', updateHint);
-addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'Space' && state.tour) togglePause(); });
+addEventListener('keydown', (e) => {
+  keys[e.code] = true; if (e.code === 'Space' && state.tour) togglePause();
+  if (e.repeat || state.view !== 'walk' || state.tour || !state.started || e.target.closest?.('input, select, textarea')) return;
+  if (e.code === 'KeyE') interact();
+  else if (inLift() && LIFT_KEYS[e.code] != null) liftKey(LIFT_KEYS[e.code]);
+});
 addEventListener('keyup', (e) => (keys[e.code] = false));
 addEventListener('blur', () => Object.keys(keys).forEach((k) => (keys[k] = false)));
 
@@ -391,6 +448,7 @@ function applyFloorVisibility() {
     const k = floorTop();
     g.visible = state.floor === 'all' ? true : state.isolate ? n === k : n <= k;
   });
+  elevator.car.visible = walk || house.levels[elevator.logic.displayFloor].visible;
   labels.forEach((o) => (o.visible = state.view === 'plan' && !state.tour && state.floor !== 'all' && o.userData.level === state.floor));
   $('labels').style.display = state.view === 'plan' && !state.tour ? '' : 'none';
   assignPool(true);
@@ -599,6 +657,7 @@ function liftTo(f, tok, then) {
     if (!state.tour || state.tour.token !== tok) return;
     const n = NODES[LIFT(f)];
     camera.position.set(n[0], lv(f) + 1.6, n[1]); camera.rotation.set(-0.05, 0, 0); // facing -z, out of the lift door
+    elevator.park(f); // the car is there, doors open, as the tour steps out
     showToast(f === 0 ? 'Lift · Stilt floor' : `Lift · ${['', '1st', '2nd', '3rd'][f]} floor`);
     fadeEl.classList.remove('on');
     setTimeout(() => { if (state.tour && state.tour.token === tok) then(); }, 350);
@@ -1414,10 +1473,12 @@ function syncNavUI() {
   $('navSpeed').value = nav.speed; $('navSpeedLbl').textContent = nav.speed.toFixed(1) + '×';
   $('navSens').value = nav.sensitivity; $('navSensLbl').textContent = nav.sensitivity.toFixed(2).replace(/0$/, '') + '×';
   $('navBob').checked = nav.headBob;
+  $('liftSound').checked = nav.liftSound;
 }
 $('navSpeed').oninput = (e) => { nav.speed = parseFloat(e.target.value); saveNav(nav); syncNavUI(); };
 $('navSens').oninput = (e) => { nav.sensitivity = parseFloat(e.target.value); saveNav(nav); syncNavUI(); };
 $('navBob').onchange = (e) => { nav.headBob = e.target.checked; saveNav(nav); };
+$('liftSound').onchange = (e) => { nav.liftSound = e.target.checked; saveNav(nav); elevator.setSound(nav.liftSound); };
 syncNavUI();
 $('btnFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 $('btnPanel').onclick = () => $('panel').classList.toggle('collapsed');
@@ -1430,6 +1491,7 @@ $('btnStart').onclick = () => {
   if (innerWidth <= 760) $('panel').classList.add('collapsed');
   resetPlayer(); state.floor = playerLevel(); syncFloorChips(); setView('walk');
   startAmbience();
+  elevator.unlockAudio();
 };
 
 addEventListener('resize', () => {
@@ -1456,9 +1518,11 @@ function frame() {
     else if (!photo.saving) composer.render(dt);
     requestAnimationFrame(frame); return;
   } else if (state.tour) updateTour(dt);
-  else if (state.view === 'walk') updateWalk(dt);
+  else if (state.view === 'walk') { elevator.update(dt, player); updateWalk(dt); } // car first, so a rider moves with it in the same frame
   else if (state.view === 'doll') { if (!updateFlight(dt)) orbit.update(); }
   else if (state.view === 'plan') orbitO.update();
+  if (state.started && (state.tour || state.view !== 'walk')) elevator.update(dt, null);
+  if (state.started) updateInteract();
   poolTimer += dt; if (poolTimer > 0.4) { poolTimer = 0; assignPool(); drawMinimap(); if (state.view === 'walk' && !state.tour && state.started) { const k = playerLevel(); if (k !== state.floor) { state.floor = k; syncFloorChips(); } } }
   if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(dt);
   if (state.view === 'plan') labelRenderer.render(scene, ortho);
@@ -1473,4 +1537,4 @@ $('loading').classList.add('hidden');
 requestAnimationFrame(frame);
 Promise.all([loadFurniture(), extrasReady]).then(() => { const b = $('btnStart'); b.disabled = false; b.textContent = 'Start Exploring'; });
 // expose for debugging / automated checks
-window.__kukade = { extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, cornerSlide, nav, look, resetPlayer, keys, roomAt, updateWalk, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders };
+window.__kukade = { extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, cornerSlide, nav, look, resetPlayer, keys, roomAt, updateWalk, elevator, interact, focusTarget: () => focus, walkFloor, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders };
