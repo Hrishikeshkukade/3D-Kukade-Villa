@@ -5,7 +5,7 @@ Everything below was run and checked in the cloud container unless it says "not 
 
 ## 0. Smart villa development (from 2026-12-10)
 
-Work now follows [`docs/ROADMAP.md`](docs/ROADMAP.md), one phase at a time. Each phase's tests and results are in [`TEST_REPORT.md`](TEST_REPORT.md).
+Work followed [`docs/ROADMAP.md`](docs/ROADMAP.md), one phase at a time up to E; F to N were done in one pass at your request. Each phase's tests and results are in [`TEST_REPORT.md`](TEST_REPORT.md).
 
 | Phase | Status |
 |---|---|
@@ -15,7 +15,15 @@ Work now follows [`docs/ROADMAP.md`](docs/ROADMAP.md), one phase at a time. Each
 | D. Working lift | Done and tested: one car for all 5 stops, sliding doors, call and car buttons (E or tap), floor displays, ride with the car, doorway safety, sounds with an on/off switch |
 | Phone version (before E) | Done and tested: fits phones upright and sideways, settings open/close, on-screen walking controls, tap to use the lift, lighter graphics on phones |
 | E. Family members | Done and tested: 9 role-based family members built in code, your own character outside first person, talk prompt and panel |
-| F to N | Not started |
+| F. Doors | Done and tested: 39 hinged doors open and close with E, block you when shut, never shut on you |
+| G. Room lights | Done and tested: a switch beside every room's door; Auto / On / Off, brightness, colour |
+| H. Day / night | Done and tested: Evening added, automatic day cycle with three speeds |
+| I. Room interactions | Done and tested: TV, fridge, wardrobes, curtains, bedside lamps, sit and lie down, a card for every piece |
+| J. Family life and sound | Done and tested: conversations with choices, family members come up to you (or call you over), footsteps, volume and mute |
+| K. Weather, mirror, screenshots | Done and tested: clear / cloudy / rain, real lift mirror, screenshot mode with preset views and Save picture |
+| L. Control panel | Done and tested: six tabs (Scene, Walk, Lift, Family, Rooms, Sound & view), interface size, reduced motion |
+| M. Testing and optimisation | Done: every phase's browser check re-run, draw calls and memory measured (see TEST_REPORT.md) |
+| N. Documentation | Done: README controls and panel, this table, TEST_REPORT.md |
 
 ## 1. What is done (photoreal and Blender pass, 2026-12-09)
 
@@ -70,6 +78,13 @@ A coarse preview of all 15 shots (every 120th frame, 854x480, 24 spp) was render
 Because only every 120th frame exists, each shot is rounded up to a multiple of 4 s, so this sampled file runs 193 s. It is a slideshow-like check, not the film. The real timeline (`python3 blender/shots.py`) is exactly 5,400 frames = 180.0 s at 30 fps, and `assemble_video.py` prints its expected duration before encoding, so check that number on your machine.
 
 ## 4. Known limits
+
+Smart villa (F to N):
+- Family members are stylised figures built in code, not photo-real people.
+- Family members only walk up to you along a straight, clear line; if furniture is in the way they stay put (they do not path-find around rooms).
+- Rain is hidden while you are indoors, so you do not see it through the windows.
+- Closing curtains stretches the existing folds across the window, so up close they look wider than real pleats.
+- Frame rates were not measured on your laptop or phone: the cloud browser uses software graphics. Draw calls and memory were measured instead.
 
 - Trees still have some dark patches in the Three.js view and the Cycles leaf look is closer to a good game tree than to a photograph.
 - The jali is a terracotta brick pattern boosted in saturation to match the architect's visualisation; colour is by eye, not measured.

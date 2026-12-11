@@ -151,11 +151,15 @@ const liftMirror = (() => {
   // street, trees or other floors) for the reflection, which halves its cost.
   const draw = r.onBeforeRender.bind(r);
   r.onBeforeRender = (rend, sc, cam) => {
-    const k = levelOf(elevator.logic.y + 0.05), keep = [];
-    for (const o of [house.site, rain, ...house.levels]) { keep.push(o.visible); }
-    house.site.visible = false; rain.visible = false;
-    house.levels.forEach((g, n) => (g.visible = g.visible && n === k));
-    try { draw(rend, sc, cam); } finally { [house.site, rain, ...house.levels].forEach((o, i) => (o.visible = keep[i])); }
+    // once per frame: the ambient-occlusion pass draws the scene a second time
+    if (r.userData.frame === frameNo) return; r.userData.frame = frameNo;
+    const k = levelOf(elevator.logic.y + 0.05);
+    // furniture, people and room details are behind the lobby walls: the mirror cannot see them
+    const hide = [house.site, rain, ...house.levels.filter((g, n) => n !== k), ...FURN.groups, ...family.people.map((p) => p.rig.root),
+      ...lights.switches.map((s) => s.group), ...doors.doors.flatMap((d) => d.leaves.map((l) => l.pivot))];
+    const keep = hide.map((o) => o.visible);
+    hide.forEach((o) => (o.visible = false));
+    try { draw(rend, sc, cam); } finally { hide.forEach((o, i) => (o.visible = keep[i])); }
   };
   return r;
 })();
@@ -1918,7 +1922,9 @@ addEventListener('resize', () => {
 // ---------- loop ----------
 const clock = new THREE.Clock();
 let welcomeA = 0;
+let frameNo = 0;
 function frame() {
+  frameNo++;
   const dt = Math.min(clock.getDelta(), 0.05);
   if (state.debugCam) {
     camera.position.set(...state.debugCam.pos); camera.lookAt(...state.debugCam.tgt);
@@ -1952,13 +1958,17 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-// Light switches and room overlays are tiny: in walk view only your own floor's are drawn.
+// Light switches, room overlays, door leaves and curtains are separate small meshes: in walk view
+// only your own floor's are drawn (you cannot see into the other flats from inside).
 let cullKey = '';
 function cullSmallThings() {
   const walk = state.started && (state.view === 'walk' || !!state.tour);
   const k = walk ? levelOf(camera.position.y - 1.6) : -1, key = `${walk}|${k}|${interiors ? interiors.items.length : 0}`;
   if (key === cullKey) return; cullKey = key;
   for (const sw of lights.switches) sw.group.visible = !walk || sw.level === k;
+  // door leaves and curtain stacks are separate meshes (they move): other floors' are hidden too
+  for (const d of doors.doors) for (const l of d.leaves) l.pivot.visible = !walk || d.level === k || d.level === 0;
+  if (interiors) for (const it of interiors.items) if (it.stacks) for (const st of it.stacks) st.visible = !walk || it.level === k;
   house.levels.forEach((g, n) => { const o = g.getObjectByName(`interiors-${n}`); if (o) o.visible = !walk || n === k; });
 }
 function familyTick(dt, firstPerson = state.view === 'walk' || !!state.tour) {

@@ -1,0 +1,32 @@
+version: Version 2026-12-11 · Phases F-N smart villa
+OK   J: Mom: "“You are back! Sit, sit. Shall I make you a cup of tea?”" · choices: Yes please, with ginger | Not now, maybe later | What is for dinner?
+OK   J: choice 1 → You: Yes please, with ginger → “Ginger tea, coming up. Sit in the living room, I will bring biscuits too.”
+OK   J: key 3 → “Dal, rice and your favourite bhaji. Do not snack too much before.”
+OK   J: all 9 members have 3 choices with answers (Mom, Dad, Uncle, Aunty, Brother, Sister, Uncle, Aunty, Little Sister)
+OK   J: test spot 3.5 m from Brother
+OK   J: Brother walked up to you on his own (7.6 s, stopped 1.26 m away)
+OK   J: his path never went through furniture or walls (361 steps checked)
+OK   J: he starts the conversation: "“Hey! I was about to come up and find you.”"
+OK   J: a soft "hey" sound plays when someone comes to you (1)
+OK   J: after the chat he walks back to his spot (0.014 m, home)
+OK   J: he does not come again straight away (cool-down)
+OK   J: seated Dad calls you over: "“Come here, look at this. Sit for a minute.”"
+OK   J: footsteps while walking (3 in 2 s)
+OK   L: 6 tabs, each shows only its own section: scene, walk, lift, family, rooms, sound
+OK   L: Lift tab "3" calls the lift to the 3rd floor (target 3, queue 3)
+OK   L: lift status shows "3 · waiting"
+OK   L: family list has 9 people
+OK   L: "Go to" Mom puts you in front of her: "Talk to Mom"
+OK   L: rooms on the 1st floor: Kitchen, Kitchen Store, Utility, Living Room + Dining, Bedroom 2, Attached Toilet (Bedroom 2), Powder Room, Walk-in Wardrobe (Bedroom 3), Master Bedroom, Toilet (Bedroom 3), Walk-in Wardrobe (Master), Toilet (Master)
+OK   L: Kitchen set to Off from the list; All off turns off 12 rooms
+OK   L: Close all doors closed 39; Open all doors opened them again
+OK   L: volume 30% and mute applied and remembered ({"volume":0.3,"muted":true})
+OK   L: interface size 1.2, reduced motion true
+OK   K: sun at 11:00: clear 3.50, cloudy 1.22, rain 0.52
+OK   K: rain falls outside (true) and is hidden indoors (true)
+OK   K: lift mirror reflects only while you are in the car (inside true, outside false)
+OK   K: P enters screenshot mode, interface hidden ({"on":true,"bar":true,"topbar":"none"})
+OK   K: Save picture downloads k_saved_kukade-villa-2026-12-11-21-23.png (1391 KB)
+OK   K: Terrace preset puts you on the terrace (walk, 13.95)
+OK   K: Esc leaves screenshot mode, interface back
+OK   console errors (other than blocked web fonts): none
