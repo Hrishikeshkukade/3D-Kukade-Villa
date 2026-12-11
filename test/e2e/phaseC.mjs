@@ -42,6 +42,8 @@ const walls = [
   { name: 'ground walkway → parking upstand', at: [4.0, 7.0], f: 0, dir: '+z', feet: 0.30, axis: 'z', stop: 7.90 - 0.22 },
   { name: 'ground lobby → shop wall', at: [10.0, 6.9], f: 0, dir: '-z', axis: 'z', stop: 6.10 + 0.22 },
 ];
+// These are wall and furniture checks: since Phase E a family member can stand in the kitchen, so hide the family here.
+await page.evaluate(() => { const k = window.__kukade; k.family.setEnabled(false); k.family.colliders.forEach((c) => (c.off = true)); });
 for (const w of walls) {
   const feet = w.feet ?? (w.stair ? lv(w.f) + 4 * 0.157 : lv(w.f));
   const r = await push(w.at[0], w.at[1], feet, YAW[w.dir]);
@@ -68,6 +70,7 @@ for (const w of walls) {
 }
 
 // 3. Walking speed setting: distance covered in 2 s at 1.0× and 2.0×; persistence.
+await page.evaluate(() => window.__kukade.family.setEnabled(true));
 const dist = async (spd) => {
   await page.evaluate((v) => { const el = document.getElementById('navSpeed'); el.value = v; el.dispatchEvent(new Event('input')); }, spd);
   const r = await push(-5, 30, 0, YAW['+z'], 2);

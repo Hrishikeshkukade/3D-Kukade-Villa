@@ -21,10 +21,10 @@ for (const mode of ['desktop', 'lite']) {
   for (const [name, x, z, feet, yaw, pitch] of SPOTS) {
     if (name.startsWith('Inside the lift')) await page.evaluate(() => window.__kukade.elevator.park(1));
     const r = await page.evaluate(({ x, z, feet, yaw, pitch }) => {
-      const k = window.__kukade; k.standUp();
+      const k = window.__kukade; k.standUp?.();
       Object.assign(k.player, { x, z, feet, targetFeet: feet, yaw, pitch, vx: 0, vz: 0 });
       if (feet === 0) k.player.feet = k.player.targetFeet = k.groundHeight(x, z, 0.5) ?? 0;
-      k.updateWalk(1 / 60); k.familyTick(1 / 60);
+      k.updateWalk(1 / 60); k.familyTick?.(1 / 60);
       if (k.liftMirror) k.liftMirror.visible = k.elevator.inCar(x, z, k.player.feet);
       k.renderer.info.autoReset = false; k.renderer.info.reset();
       const t0 = performance.now(); k.snap(); const ms = performance.now() - t0;
@@ -43,7 +43,7 @@ for (const mode of ['desktop', 'lite']) {
     }
     await page.waitForTimeout(2000);
     await page.evaluate(() => window.__kukade.snap());
-    const after = await page.evaluate(() => ({ g: window.__kukade.renderer.info.memory.geometries, items: window.__kukade.interiors().items.length, heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null }));
+    const after = await page.evaluate(() => ({ g: window.__kukade.renderer.info.memory.geometries, items: window.__kukade.interiors?.().items.length, heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null }));
     check(after.g <= before * 1.1 + 20, `switching style 4 times: geometries ${before} → ${after.g} (no build-up), ${after.items} room items rebuilt, JS heap ${after.heap} MB`);
   }
   const errs = errors.filter((e) => !/ERR_FAILED/.test(e));
@@ -51,6 +51,6 @@ for (const mode of ['desktop', 'lite']) {
   await close();
 }
 fs.mkdirSync(path.join(root, 'docs/screenshots/phaseM'), { recursive: true });
-fs.writeFileSync(path.join(root, 'docs/screenshots/phaseM/perf-log.txt'), log.join('\n') + '\n');
+fs.writeFileSync(process.argv[2] || path.join(root, 'docs/screenshots/phaseM/perf-log.txt'), log.join('\n') + '\n');
 say(failures ? `${failures} FAILED` : 'ALL PASSED');
 process.exit(failures ? 1 : 0);

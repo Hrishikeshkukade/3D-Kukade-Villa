@@ -23,7 +23,9 @@ async function tryCall(f, x, z, yaw, pitch, expect, name) {
   const prompt = await page.evaluate(() => (document.getElementById('act').classList.contains('hidden') ? '' : document.getElementById('act').textContent));
   await page.keyboard.press('KeyE');
   const st = await page.evaluate((f) => { const l = window.__kukade.elevator.logic; return { queued: l.queue.has(f) || l.target === f, state: l.state }; }, f);
-  const ok = expect ? st.queued && /Call the lift/.test(prompt) : !st.queued && !prompt;
+  // Far away there must be no lift prompt (since Phase E another prompt, such as talking to Mom, may show).
+  const ok = expect ? st.queued && /Call the lift/.test(prompt) : !st.queued && !/lift/i.test(prompt);
+  await page.evaluate(() => window.__kukade.closeTalk());
   check(ok, `floor ${['G', '1', '2', '3', 'T'][f]}, ${name}: prompt "${prompt}", lift ${st.queued ? 'called' : 'not called'} (expected ${expect ? 'called' : 'nothing'})`);
   return ok;
 }
