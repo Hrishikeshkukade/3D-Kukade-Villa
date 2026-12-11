@@ -72,7 +72,7 @@ input[type=range] { width: 100%; height: 28px; accent-color: var(--accent); }
 #where { position: fixed; right: 12px; top: 234px; max-width: 220px; padding: 6px 12px; border-radius: 999px; background: var(--glass); box-shadow: var(--shadow); font-size: 13px; color: var(--ink); z-index: 9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #where b { font-weight: 600; }
 #walkSet summary { cursor: pointer; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 6px; }
-#walkSet .set-note { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+#panel .set-note { margin: 6px 0 0; font-size: 12px; color: var(--muted); text-transform: none; letter-spacing: 0; }
 #minimap { position: fixed; right: 12px; top: 76px; border-radius: 14px; background: var(--glass); box-shadow: var(--shadow); z-index: 9; }
 #hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: rgba(31, 29, 26, 0.7); color: #fff; font-size: 13px; z-index: 9; pointer-events: none; white-space: nowrap; }
 /* Settings panel: open / close */
@@ -96,6 +96,17 @@ input[type=range] { width: 100%; height: 28px; accent-color: var(--accent); }
 body.touch #liftPanel { bottom: 214px; }
 #talkPanel { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); padding: 12px 16px; border-radius: 16px; background: rgba(252, 250, 246, 0.95); box-shadow: var(--shadow); z-index: 13; display: grid; gap: 6px; }
 #talkPanel.hidden { display: none; }
+#lightPanel { position: fixed; right: 12px; top: 280px; width: 230px; padding: 12px 14px; border-radius: 16px; background: rgba(252, 250, 246, 0.96); box-shadow: var(--shadow); z-index: 13; display: grid; gap: 8px; }
+#lightPanel.hidden { display: none; }
+#lightPanel .tk-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+#lightPanel .tk-head span { font-size: 12px; color: var(--muted); }
+#lightPanel label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+#lightPanel .lp-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#lightPanel .lp-row button { min-height: 34px; border-radius: 999px; border: 1px solid #d6d0c4; background: #fff; font: 500 13px/1 inherit; cursor: pointer; }
+#lightPanel .lp-row button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+#lightPanel #lpClose { justify-self: end; }
+@media (max-width: 760px) { #lightPanel { top: auto; bottom: 214px; right: 8px; } }
+@media (max-height: 500px) { #lightPanel { top: 56px; right: 128px; } }
 #talkPanel .tk-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 #talkPanel .tk-head b { font-size: 17px; }
 #talkPanel .tk-head span { font-size: 12px; color: var(--muted); }
@@ -203,3 +214,53 @@ body.touch #talkPanel { bottom: auto; top: 112px; }
   #liftPanel .lp-keys { display: none; }
   #act { top: auto; bottom: 130px; }
 }
+
+#dayRate { margin-top: 6px; width: 100%; padding: 6px 8px; border-radius: 10px; border: 1px solid #d6d0c4; background: #fff; font: 13px inherit; }
+
+/* Phase I: furniture card */
+#infoPanel { position: fixed; right: 16px; bottom: 90px; width: min(320px, calc(100vw - 24px)); padding: 12px 14px; border-radius: 16px; background: rgba(252, 250, 246, 0.95); box-shadow: var(--shadow); z-index: 13; display: grid; gap: 6px; font-size: 13px; }
+#infoPanel.hidden { display: none; }
+#infoPanel .tk-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+#infoPanel .tk-head b { font-size: 15px; }
+#infoPanel .tk-head span { font-size: 12px; color: var(--muted); }
+#infoPanel dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+#infoPanel dt { color: var(--muted); }
+#infoPanel dd { margin: 0; }
+#infoPanel p { margin: 0; color: #444; }
+#infoPanel .ip-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+#infoActs { display: flex; gap: 6px; flex-wrap: wrap; }
+#infoActs button { border: 1px solid #d8d2c6; background: #fff; border-radius: 10px; padding: 6px 10px; font: inherit; cursor: pointer; }
+body.touch #infoPanel { bottom: auto; top: 112px; right: 8px; }
+@media (max-height: 500px) { body.touch #infoPanel { top: 56px; width: min(300px, 44vw); } }
+
+/* Phase J: conversation choices */
+#talkPanel .ip-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; }
+#talkChoices { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+#talkChoices button { border: 1px solid #d8d2c6; background: #fff; border-radius: 10px; padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+#talkChoices button.said { background: #2f5d50; color: #fff; border-color: #2f5d50; }
+#talkYou { font-size: 13px !important; color: var(--muted); }
+#talkYou.hidden { display: none; }
+#talkPanel.came { outline: 2px solid #e0b54a; }
+
+/* Phase L: control panel tabs */
+.ptabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.ptabs button { border: 0; background: transparent; padding: 6px 9px; border-radius: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.ptabs button.on { background: var(--ink); color: #fff; }
+.ptab { display: grid; gap: 12px; }
+.ptab input[type=range] { width: 100%; }
+.plist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.plist li { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid rgba(0,0,0,0.05); }
+.plist li small { color: var(--muted); }
+.plist select, .plist button { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 3px 6px; }
+/* Interface size */
+html { --ui: 1; }
+#panel, #topbar, #talkPanel, #infoPanel, #lightPanel, #liftPanel, #act, #touchCtl, #where { zoom: var(--ui); }
+/* Reduced motion */
+body.reduced * { transition: none !important; animation: none !important; }
+/* Phase K: screenshot mode */
+body.shotmode #topbar, body.shotmode #panel, body.shotmode #minimap, body.shotmode #where, body.shotmode #hint, body.shotmode #act,
+body.shotmode #joy, body.shotmode #touchCtl, body.shotmode #talkPanel, body.shotmode #infoPanel, body.shotmode #lightPanel, body.shotmode #liftPanel, body.shotmode #toast, body.shotmode .rlabel { display: none !important; }
+#shotBar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 8px 10px; border-radius: 14px; background: rgba(20, 20, 20, 0.55); z-index: 30; max-width: calc(100vw - 20px); }
+#shotBar button { border: 0; border-radius: 999px; padding: 7px 12px; font-size: 13px; background: rgba(255,255,255,0.9); cursor: pointer; }
+#shotBar button.primary { background: #e0b54a; }
+#shotBar.faded { opacity: 0; pointer-events: none; }

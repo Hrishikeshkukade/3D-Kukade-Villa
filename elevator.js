@@ -215,7 +215,7 @@ export function createElevator(THREE, { levelY, config = {} } = {}) {
   update(0.0001, null);
 
   return {
-    group: root, car, landingGroups: landings.map((l) => l.g), logic, colliders, targets, floorAt, inCar, inDoorway, update, park,
+    group: root, car, mirror: { x0: CX0 + 0.04, x1: CX1 - 0.04, y0: 1.0, y1: 2.0, z: CZ1 - 0.035 }, landingGroups: landings.map((l) => l.g), logic, colliders, targets, floorAt, inCar, inDoorway, update, park,
     call, press, openDoors, closeDoors, labels: LIFT_LABELS,
     setSound(on) { soundOn = !!on; if (!on) sfx.liftHum(false); },
     get sound() { return soundOn; },

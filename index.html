@@ -53,41 +53,79 @@
   <!-- control panel -->
   <aside id="panel" class="hidden" aria-label="Settings">
     <div class="panel-head"><span>Settings</span><button id="panelClose" class="icon" type="button" title="Close settings" aria-label="Close settings">✕</button></div>
-    <div class="row">
-      <label>Interior style</label>
-      <div class="seg wide" id="themeSeg">
-        <button data-theme="minimal" class="on">Minimalist</button>
-        <button data-theme="scandi">Scandinavian</button>
-        <button data-theme="luxury">Warm Luxury</button>
-        <button data-theme="japandi">Japandi</button>
+    <nav class="ptabs" id="ptabs" role="tablist" aria-label="Settings sections">
+      <button data-tab="scene" class="on" role="tab">Scene</button><button data-tab="walk" role="tab">Walk</button><button data-tab="lift" role="tab">Lift</button><button data-tab="family" role="tab">Family</button><button data-tab="rooms" role="tab">Rooms</button><button data-tab="sound" role="tab">Sound &amp; view</button>
+    </nav>
+    <section class="ptab" data-tab="scene">
+      <div class="row">
+        <label>Interior style</label>
+        <div class="seg wide" id="themeSeg">
+          <button data-theme="minimal" class="on">Minimalist</button>
+          <button data-theme="scandi">Scandinavian</button>
+          <button data-theme="luxury">Warm Luxury</button>
+          <button data-theme="japandi">Japandi</button>
+        </div>
       </div>
-    </div>
-    <div class="row">
-      <label for="time">Time of day <b id="timeLbl">10:00</b></label>
-      <input id="time" type="range" min="6" max="22" step="0.05" value="10" />
-      <div class="chips" id="timeChips">
-        <button data-t="8">Morning</button><button data-t="13">Afternoon</button><button data-t="18.2">Sunset</button><button data-t="21">Night</button>
+      <div class="row">
+        <label for="time">Time of day <b id="timeLbl">10:00</b></label>
+        <input id="time" type="range" min="6" max="22" step="0.05" value="10" />
+        <div class="chips" id="timeChips">
+          <button data-t="8">Morning</button><button data-t="13">Afternoon</button><button data-t="16.6">Evening</button><button data-t="18.2">Sunset</button><button data-t="21">Night</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="dayCycle" /> Automatic day cycle</label>
+        <select id="dayRate" aria-label="Day cycle speed"><option value="120">1 hour = 2 min</option><option value="30" selected>1 hour = 30 s</option><option value="8">1 hour = 8 s</option></select>
       </div>
-    </div>
-    <div class="row">
-      <label>Floor</label>
-      <div class="chips" id="floorChips">
-        <button data-f="0">Stilt</button><button data-f="1" class="on">1st</button><button data-f="2">2nd</button><button data-f="3">3rd</button><button data-f="4">Terrace</button><button data-f="all">All</button>
+      <div class="row">
+        <label>Weather</label>
+        <div class="chips" id="weatherChips"><button data-w="clear" class="on">Clear</button><button data-w="cloudy">Cloudy</button><button data-w="rain">Rain</button></div>
       </div>
-      <label class="chk"><input type="checkbox" id="isolate" /> Show selected floor only</label>
-    </div>
-    <details class="row" id="walkSet">
-      <summary>Walking settings</summary>
+      <div class="row">
+        <label>Floor</label>
+        <div class="chips" id="floorChips">
+          <button data-f="0">Stilt</button><button data-f="1" class="on">1st</button><button data-f="2">2nd</button><button data-f="3">3rd</button><button data-f="4">Terrace</button><button data-f="all">All</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="isolate" /> Show selected floor only</label>
+      </div>
+    </section>
+    <section class="ptab hidden" data-tab="walk" id="walkSet">
       <label for="navSpeed">Walking speed <b id="navSpeedLbl">1.0×</b></label>
       <input id="navSpeed" type="range" min="0.5" max="2" step="0.1" value="1" />
       <label for="navSens">Mouse sensitivity <b id="navSensLbl">1.0×</b></label>
       <input id="navSens" type="range" min="0.25" max="3" step="0.05" value="1" />
       <label class="chk"><input type="checkbox" id="navBob" checked /> Head bob while walking</label>
-      <label class="chk"><input type="checkbox" id="liftSound" checked /> Lift sounds (chime, doors, hum)</label>
       <label class="chk"><input type="checkbox" id="navPad" /> On-screen walking controls</label>
+      <p class="set-note">W A S D or arrows to walk, mouse to look, Shift to hurry, E to use what is in front of you. Reset camera (⟲, top right) takes you back to the start.</p>
+    </section>
+    <section class="ptab hidden" data-tab="lift">
+      <label>Lift <b id="liftStat">G · idle</b></label>
+      <div class="chips" id="liftCallChips"><button data-call="0">G</button><button data-call="1">1</button><button data-call="2">2</button><button data-call="3">3</button><button data-call="4">T</button></div>
+      <label class="chk"><input type="checkbox" id="liftSound" checked /> Lift sounds (chime, doors, hum)</label>
+      <p class="set-note">Call the lift to a floor from here, or stand in front of the lift door, face it and press E. Inside, press G, 1, 2, 3 or T; O opens and C closes the doors.</p>
+    </section>
+    <section class="ptab hidden" data-tab="family">
       <label class="chk"><input type="checkbox" id="showFamily" checked /> Show family members</label>
-      <p class="set-note">Hold Shift to hurry. Reset camera (⟲, top right) takes you back to the start. Lift: stand in front of the lift door, face it and press E; inside, press G, 1, 2, 3 or T.</p>
-    </details>
+      <label class="chk"><input type="checkbox" id="familyApproach" checked /> Family members come to talk to you</label>
+      <ul class="plist" id="familyList"></ul>
+      <p class="set-note">Walk up to someone, face them and press E. Pick what to say with the buttons or keys 1 to 3.</p>
+    </section>
+    <section class="ptab hidden" data-tab="rooms">
+      <label>Lights on <b id="roomsFloor">1st floor</b></label>
+      <div class="chips" id="roomsFloorChips"><button data-rf="1" class="on">1st</button><button data-rf="2">2nd</button><button data-rf="3">3rd</button></div>
+      <ul class="plist" id="roomList"></ul>
+      <div class="chips"><button id="allAuto">All Auto</button><button id="allOff">All off</button><button id="doorsOpen">Open all doors</button><button id="doorsClose">Close all doors</button></div>
+      <p class="set-note">Each room also has a switch beside its door: face it and press E.</p>
+    </section>
+    <section class="ptab hidden" data-tab="sound">
+      <label for="volume">Volume <b id="volumeLbl">60%</b></label>
+      <input id="volume" type="range" min="0" max="1" step="0.05" value="0.6" />
+      <label class="chk"><input type="checkbox" id="muted" /> Mute all sound</label>
+      <label class="chk"><input type="checkbox" id="footsteps" checked /> Footsteps</label>
+      <label for="uiScale">Interface size <b id="uiScaleLbl">100%</b></label>
+      <input id="uiScale" type="range" min="0.85" max="1.3" step="0.05" value="1" />
+      <label class="chk"><input type="checkbox" id="reducedMotion" /> Reduced motion (no head bob, no animations in menus)</label>
+      <div class="chips"><button id="btnShot">📷 Screenshot mode</button></div>
+      <p class="set-note">Screenshot mode hides the interface: pick a view and save a picture. Esc or ✕ to leave.</p>
+    </section>
   </aside>
 
   <!-- tour panel -->
@@ -128,10 +166,29 @@
   <div id="where" class="hidden" aria-live="polite"></div>
   <div id="hint" class="hidden"></div>
   <button id="act" class="hidden" type="button"></button>
+  <section id="lightPanel" class="hidden" aria-label="Room lights">
+    <div class="tk-head"><b id="lpRoom">Room</b><span id="lpFloor"></span></div>
+    <div class="lp-row"><button data-mode="auto" type="button">Auto</button><button data-mode="on" type="button">On</button><button data-mode="off" type="button">Off</button></div>
+    <label for="lpBright">Brightness <b id="lpBrightLbl">100%</b></label>
+    <input id="lpBright" type="range" min="0.2" max="1.5" step="0.05" value="1" />
+    <div class="lp-row"><button data-color="warm" type="button">Warm</button><button data-color="neutral" type="button">Neutral</button><button data-color="cool" type="button">Cool</button></div>
+    <button id="lpClose" class="btn sm" type="button">Done</button>
+  </section>
   <section id="talkPanel" class="hidden" aria-live="polite" aria-label="Talking">
     <div class="tk-head"><b id="talkRole">Mom</b><span id="talkWhere"></span></div>
+    <p id="talkYou" class="hidden"></p>
     <p id="talkLine"></p>
-    <button id="talkClose" class="btn sm" type="button">Bye</button>
+    <div class="ip-row"><div id="talkChoices"></div><button id="talkClose" class="btn sm" type="button">Bye</button></div>
+  </section>
+  <div id="shotBar" class="hidden" aria-label="Screenshot mode">
+    <button data-shot="front">Front</button><button data-shot="corner">Corner</button><button data-shot="top">Top</button><button data-shot="living">Living room</button><button data-shot="terrace">Terrace</button><button data-shot="here">My view</button>
+    <button id="shotSave" class="primary">Save picture</button><button id="shotExit">✕</button>
+  </div>
+  <section id="infoPanel" class="hidden" aria-live="polite" aria-label="About this piece">
+    <div class="tk-head"><b id="infoName"></b><span id="infoRoom"></span></div>
+    <dl><dt>Size</dt><dd id="infoSize"></dd><dt>Material</dt><dd id="infoMat"></dd></dl>
+    <p id="infoDesc"></p>
+    <div class="ip-row"><div id="infoActs"></div><button id="infoClose" class="btn sm" type="button">Close</button></div>
   </section>
   <section id="liftPanel" class="hidden" aria-label="Lift buttons">
     <div id="liftInd" aria-live="polite">G</div>
