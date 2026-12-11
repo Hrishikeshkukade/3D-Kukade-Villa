@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { M, T, N, mat, lampMat, shade } from './mats.js';
 import { boxProjectUV } from './uv.js';
 
-let TH, KEY, root, COL, LAMPS;
+let TH, KEY, root, COL, LAMPS, HOT;
 const geoCache = new Map();
 const PI = Math.PI;
 const ROT = { '+z': 0, '-z': PI, '+x': PI / 2, '-x': -PI / 2 };
@@ -35,6 +35,22 @@ function done(p, pad = 0) {
   return p;
 }
 function lamp(x, y, z, type = 'ceiling', color = '#fff1d6') { LAMPS.push({ x, y, z, type, color }); }
+// Hotspots (Phase I): furniture you can inspect or use. Box, front direction and details in
+// flat-local coordinates. Materials are described per interior style.
+const MATS = {
+  minimal: { wood: 'oak veneer', fabric: 'linen-blend fabric', metal: 'black powder-coated steel' },
+  scandi: { wood: 'light ash', fabric: 'wool-blend fabric', metal: 'ash wood and white steel' },
+  luxury: { wood: 'walnut veneer', fabric: 'velvet', metal: 'brushed brass' },
+  japandi: { wood: 'natural oak', fabric: 'linen', metal: 'oak' },
+};
+function hot(p, kind, name, material, desc, extra = {}) {
+  p.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(p);
+  const n = new THREE.Vector3(0, 0, 1).applyQuaternion(p.quaternion);
+  HOT.push({ kind, name, material, desc, x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z, y0: b.min.y, y1: b.max.y,
+    nx: Math.round(n.x * 1e6) / 1e6, nz: Math.round(n.z * 1e6) / 1e6, px: p.position.x, pz: p.position.z, rot: p.rotation.y, ...extra });
+}
+const toW = (p, x, y, z) => { p.updateMatrixWorld(true); const v = new THREE.Vector3(x, y, z); p.localToWorld(v); return [v.x, v.y, v.z]; };
 function downlight(x, z, h = 2.995) {
   mesh(g('dl', () => new THREE.CylinderGeometry(0.055, 0.055, 0.012, 16)), lampMat(), x, h, z);
   mesh(g('dlr', () => new THREE.CylinderGeometry(0.075, 0.075, 0.008, 16)), M.chrome(), x, h + 0.004, z);
@@ -84,6 +100,7 @@ function sofa(x, z, face, w = 2.2, d = 0.92) {
   for (const sx of [-1, 1]) RB(p, 0.16, 0.36, d, 0.06, MT.fabric(), sx * (w / 2 - 0.08), lh + 0.18, 0);
   for (let i = 0; i < n; i++) RB(p, 0.42, 0.4, 0.13, 0.06, MT.fabric2(), -w / 2 + 0.15 + cw * (i + 0.5), lh + 0.42, -d / 2 + 0.26).rotation.x = -0.25;
   RB(p, 0.38, 0.36, 0.12, 0.06, MT.cushion(), -w / 2 + 0.4, lh + 0.42, -d / 2 + 0.33).rotation.set(-0.2, 0.3, 0);
+  hot(p, 'sofa', 'Sofa', `${MATS[KEY].fabric} with feather-blend cushions`, `${w > 2 ? 'Three' : 'Two'}-seater facing the TV wall.`, { seat: toW(p, 0, lh + 0.4, 0.1) });
   return done(p);
 }
 function armchair(x, z, face) {
@@ -93,6 +110,7 @@ function armchair(x, z, face) {
   RB(p, 0.78, 0.48, 0.16, 0.06, MT.fabric2(), 0, 0.3, -0.32);
   for (const s of [-1, 1]) RB(p, 0.12, 0.26, 0.76, 0.05, MT.fabric2(), s * 0.33, 0.34, 0);
   RB(p, 0.36, 0.34, 0.12, 0.06, MT.cushion(), 0, 0.42, -0.2);
+  hot(p, 'chair', 'Armchair', MATS[KEY].fabric, 'Reading chair with a cushion.', { seat: toW(p, 0, 0.42, 0.05) });
   return done(p);
 }
 function coffeeTable(x, z) {
@@ -120,6 +138,7 @@ function tvUnit(x, z, face, w = 2.0) {
   B(p, 1.45, 0.83, 0.04, M.tvScreen(), 0, 0.95, -0.17);
   B(p, 0.5, 0.04, 0.2, M.black(), 0.55, 0.6, 0.05);
   CY(p, 0.06, 0.06, 0.25, M.porcelain(), -0.7, 0.6, 0.05);
+  hot(p, 'tv', 'TV and media unit', `${MATS[KEY].wood} unit, 65-inch screen`, 'Wall-mounted TV over a low media console on a feature wall.', { screen: toW(p, 0, 1.365, -0.145) });
   return done(p);
 }
 function diningSet(x, z, face, seats = 6) {
@@ -138,6 +157,7 @@ function diningSet(x, z, face, seats = 6) {
   }
   // decor
   CY(p, 0.12, 0.08, 0.06, M.brass(), 0, 0.76, 0); for (let i = 0; i < 3; i++) SP(p, 0.04, M.leaf2(), (i - 1) * 0.06, 0.84, 0);
+  hot(p, 'info', 'Dining table', `${isLux() ? 'stone top, brass base' : MATS[KEY].wood}`, `${seats}-seater dining set beside the kitchen.`);
   return done(p);
 }
 function pendant(x, z, n = 3, span = 1.2, alongZ = true) {
@@ -170,6 +190,7 @@ function bed(x, z, face, w = 1.8, len = 2.05) {
   RB(p, w + 0.04, 0.05, 0.5, 0.025, isLux() || jp ? MT.cushion() : MT.fabric2(), 0, 0.59 + dy, len * 0.3);
   for (let i = 0; i < 2; i++) RB(p, w / 2 - 0.12, 0.16, 0.38, 0.07, jp ? MT.linen() : M.white(), (i - 0.5) * (w / 2), 0.57 + dy, -len / 2 + 0.3).rotation.x = -0.35;
   RB(p, 0.42, 0.3, 0.1, 0.06, MT.cushion(), 0, 0.6 + dy, -len / 2 + 0.5).rotation.x = -0.3;
+  hot(p, 'bed', w >= 1.8 ? 'King-size bed' : 'Bed', `${isLux() ? 'upholstered' : MATS[KEY].wood} frame, cotton linen`, `${w.toFixed(1)} × ${len.toFixed(2)} m mattress with storage base.`, { lie: toW(p, 0, 0.62 + dy, 0.1), head: toW(p, 0, 0.62 + dy, -len / 2 + 0.3) });
   return done(p);
 }
 function sideTable(x, z, face, withLamp = true) {
@@ -184,6 +205,7 @@ function sideTable(x, z, face, withLamp = true) {
     if (isJap()) SP(p, 0.13, lampMat('#fff3df'), 0, 0.82, 0); else CY(p, 0.11, 0.15, 0.2, lampMat('#fff0d0'), 0, 0.84, 0, 24);
     const wp = new THREE.Vector3(0, 0.95, 0); p.updateMatrixWorld(true); p.localToWorld(wp); lamp(wp.x, wp.y, wp.z, 'lamp', '#ffd9a0');
   }
+  hot(p, 'side', withLamp ? 'Bedside table and lamp' : 'Side table', MATS[KEY].wood, withLamp ? 'Drawer table with a fabric-shade lamp.' : 'Small drawer table.', withLamp ? { lampIndex: LAMPS.length - 1, bulb: toW(p, 0, 0.84, 0) } : {});
   return done(p);
 }
 function wardrobe(x, z, face, w, h = 2.4, d = 0.6) {
@@ -195,6 +217,7 @@ function wardrobe(x, z, face, w, h = 2.4, d = 0.6) {
   B(p, w, 0.006, 0.005, M.black(), 0, h - 0.45, d / 2 + 0.002);
   for (let i = 0; i < n; i++) B(p, 0.015, isLux() ? 0.5 : 0.3, 0.02, isScandi() ? MT.wood() : MT.metal(), -w / 2 + (w / n) * (i + 0.5) + (i % 2 ? -0.18 : 0.18) * (w / n) * 0.8, 0.95, d / 2 + 0.012);
   if (isScandi()) B(p, w, 0.05, d, MT.wood(), 0, h - 0.05, 0);
+  hot(p, 'wardrobe', 'Wardrobe', `${isScandi() ? 'white lacquer' : MATS[KEY].wood} shutters`, `${n}-door wardrobe with loft storage.`, { w, h, d, doorsN: n });
   return done(p);
 }
 function openWardrobe(x, z, face, w, h = 2.3, d = 0.55) {
@@ -206,6 +229,7 @@ function openWardrobe(x, z, face, w, h = 2.3, d = 0.55) {
   CY(p, 0.012, 0.012, w - 0.06, MT.metal(), 0, 1.7, 0, 8).rotation.z = PI / 2;
   const cols = ['#e9e4dc', '#9fb1a6', '#3a3a3a', '#c45a2a', '#d9cbb5', '#5a6a80'];
   for (let i = 0; i < Math.floor(w / 0.12); i++) B(p, 0.04, 0.75, 0.4, mat('cloth' + (i % 6), () => new THREE.MeshStandardMaterial({ color: cols[i % 6], roughness: 1 })), -w / 2 + 0.1 + i * 0.12, 0.92, 0);
+  hot(p, 'info', 'Open wardrobe', MATS[KEY].wood, 'Walk-in hanging rail with shelves and a loft.');
   return done(p);
 }
 function desk(x, z, face, w = 1.2) {
@@ -216,20 +240,31 @@ function desk(x, z, face, w = 1.2) {
   CY(p, 0.04, 0.04, 0.08, M.porcelain(), -0.35, 0.78, 0.05); SP(p, 0.07, M.leaf(), -0.35, 0.92, 0.05);
   const ch = new THREE.Group(); ch.position.set(-0.1, 0, 0.45); ch.rotation.y = PI; p.add(ch);
   legs(ch, 0.4, 0.4, 0.44, 0.03); RB(ch, 0.44, 0.06, 0.44, 0.02, MT.fabric2(), 0, 0.44, 0); RB(ch, 0.42, 0.36, 0.05, 0.02, MT.fabric2(), 0, 0.5, -0.2);
+  hot(p, 'info', 'Study desk', `${isLux() ? 'stone top' : MATS[KEY].wood}, mirror`, 'Desk with drawers, mirror and chair.');
   return done(p);
 }
+let curtainN = 0;
 function curtain(x0, x1, z0, z1, axis, h = 2.7) {
-  // two stacks at each end of a window line; axis = wall direction
-  const len = 0.45;
+  // two stacks at each end of a window line; axis = wall direction. Each stack is a group whose
+  // origin is the window's outer edge, so the app can spread it to draw the curtain (Phase I).
+  const len = 0.45, id = `curtain-${curtainN++}`;
+  const a0 = axis === 'x' ? x0 : z0, a1 = axis === 'x' ? x1 : z1;
   for (const end of [0, 1]) {
+    const stack = new THREE.Group(); stack.name = `${id}-${end}`;
+    const edge = end ? a1 : a0;
+    stack.position.set(axis === 'x' ? edge : x0, 0, axis === 'x' ? z0 : edge); root.add(stack);
+    stack.userData.curtainStack = { axis, dir: end ? -1 : 1, len, span: (a1 - a0) / 2 };
     for (let i = 0; i < 6; i++) {
-      const t = (end ? (axis === 'x' ? x1 : z1) - len : (axis === 'x' ? x0 : z0)) + i * (len / 6) + len / 12;
+      const t = (end ? -len : 0) + i * (len / 6) + len / 12;
       const off = (i % 2) * 0.03;
       const geo = g('fold' + h, () => new THREE.CylinderGeometry(0.045, 0.045, h, 8, 1, true, 0, PI));
-      const mm = mesh(geo, MT.curtain(), axis === 'x' ? t : x0 + off, h / 2 + 0.05, axis === 'x' ? z0 + off : t);
+      const mm = mesh(geo, MT.curtain(), axis === 'x' ? t : off, h / 2 + 0.05, axis === 'x' ? off : t, stack);
       mm.rotation.y = axis === 'x' ? (z0 < 6 ? 0 : PI) : (x0 < 7 ? PI / 2 : -PI / 2);
     }
   }
+  HOT.push({ kind: 'curtain', name: 'Curtains', material: 'cotton-linen, blackout lining', desc: 'Pleated curtains on a metal rod.', id,
+    x0: Math.min(x0, x1) - 0.1, x1: Math.max(x0, x1) + 0.1, z0: Math.min(z0, z1) - 0.1, z1: Math.max(z0, z1) + 0.1, y0: 0, y1: h,
+    nx: axis === 'z' ? (x0 < 7 ? 1 : -1) : 0, nz: axis === 'x' ? (z0 < 6 ? 1 : -1) : 0 });
   // rod
   if (axis === 'x') B(null, x1 - x0 + 0.2, 0.025, 0.025, MT.metal(), (x0 + x1) / 2, h + 0.08, z0);
   else B(null, 0.025, 0.025, z1 - z0 + 0.2, MT.metal(), x0, h + 0.08, (z0 + z1) / 2);
@@ -355,7 +390,8 @@ function kitchen() {
   B(null, 3.15, 0.6, 0.01, MT.accentWall(), 9.575, 0.89, 1.455);
   B(null, 0.55, 0.7, 0.35, cab, 8.27, 1.5, 1.63); B(null, 0.8, 0.7, 0.35, cab, 10.75, 1.5, 1.63); B(null, 0.35, 0.7, 0.8, cab, 10.97, 1.5, 2.45);
   for (let x = 8.3; x < 11.0; x += 0.6) B(null, 0.3, 0.02, 0.02, MT.metal(), x, 0.8, 2.07);
-  const fr = piece(8.37, 3.33, '+x'); RB(fr, 0.7, 1.85, 0.7, 0.03, M.steel(), 0, 0, 0); B(fr, 0.02, 0.6, 0.02, M.black(), 0.3, 1.0, 0.36); B(fr, 0.68, 0.01, 0.01, M.black(), 0, 1.25, 0.355); done(fr);
+  const fr = piece(8.37, 3.33, '+x'); RB(fr, 0.7, 1.85, 0.7, 0.03, M.steel(), 0, 0, 0); B(fr, 0.02, 0.6, 0.02, M.black(), 0.3, 1.0, 0.36); B(fr, 0.68, 0.01, 0.01, M.black(), 0, 1.25, 0.355);
+  hot(fr, 'fridge', 'Refrigerator', 'stainless steel', 'Double-door frost-free refrigerator, about 400 litres.', { front: toW(fr, 0, 0, 0.35) }); done(fr);
   CY(null, 0.14, 0.1, 0.08, M.porcelain(), 8.4, 0.89, 1.75);
   for (let i = 0; i < 4; i++) SP(null, 0.04, mat('fruit' + i, () => new THREE.MeshStandardMaterial({ color: ['#e0a030', '#c43a2a', '#9ac04a', '#e8c040'][i], roughness: 0.5 })), 8.37 + (i % 2) * 0.06, 0.97, 1.72 + (i > 1 ? 0.06 : 0));
   downlight(9.5, 2.7); downlight(9.5, 3.9);
@@ -457,9 +493,9 @@ function toilet1() {
 
 export function buildFurniture(THREE_, L, themeKey) {
   KEY = themeKey; TH = L.THEMES[themeKey];
-  root = new THREE.Group(); root.name = 'furniture-' + themeKey; COL = []; LAMPS = [];
+  root = new THREE.Group(); root.name = 'furniture-' + themeKey; COL = []; LAMPS = []; HOT = []; curtainN = 0;
   living(); devghar(); frontBalcony(); entry(); kitchen(); store(); utility(); passage(); bedroom2(); toilet2(); powder(); bedroom3(); walk3(); toilet3(); bedroom1(); walk1(); toilet1();
-  return { group: root, colliders: COL, lamps: LAMPS };
+  return { group: root, colliders: COL, lamps: LAMPS, hotspots: HOT };
 }
 
 // ---------- ground floor: stores + cars ----------
@@ -475,7 +511,7 @@ function car(x, z, face, color, suv = false) {
 }
 export function buildGround(THREE_, L, themeKey) {
   KEY = themeKey; TH = L.THEMES[themeKey];
-  root = new THREE.Group(); root.name = 'ground-' + themeKey; COL = []; LAMPS = [];
+  root = new THREE.Group(); root.name = 'ground-' + themeKey; COL = []; LAMPS = []; HOT = [];
   const pk = L.GROUND.parking.level, lift = (p) => { p.position.y = pk; return p; };
   const n0 = COL.length;
   lift(car(5.0, 12.6, '+x', '#d8d8d8', false));
