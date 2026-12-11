@@ -1,6 +1,6 @@
 # Kukade Residency: smart villa development roadmap
 
-Status: approved 2026-12-10. Phases A, B, C, D done (see TEST_REPORT.md).
+Status: approved 2026-12-10. Phases A, B, C, D, E done (and the phone version) (see TEST_REPORT.md).
 
 ## 1. What the project is today (inspection)
 

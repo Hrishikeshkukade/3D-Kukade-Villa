@@ -1,0 +1,32 @@
+version: Version 2026-12-11 · Phase E family
+OK   9 family members: Mom (1), Dad (1), Uncle (2), Aunty (2), Brother (2), Sister (2), Uncle (3), Aunty (3), Little Sister (3)
+OK   1st floor: Dad, Mom
+OK   2nd floor: Aunty, Brother, Sister, Uncle
+OK   3rd floor: Aunty, Little Sister, Uncle
+OK   Mom (1) stands on clear floor at 9.55, 2.62 (floor 4.05, overlaps 0)
+OK   You (1) stands on clear floor at 4.05, 3.95 (floor 4.05, overlaps 0)
+OK   Aunty (2) stands on clear floor at 9.55, 2.62 (floor 7.35, overlaps 0)
+OK   Brother (2) stands on clear floor at 4.1, 5.2 (floor 7.35, overlaps 0)
+OK   Sister (2) stands on clear floor at 5.1, 2.55 (floor 7.35, overlaps 0)
+OK   Aunty (3) stands on clear floor at 9.55, 2.62 (floor 10.65, overlaps 0)
+OK   Little Sister (3) stands on clear floor at 1.75, 4.75 (floor 10.65, overlaps 0)
+OK   walking on floor 1: visible dad1, mom1
+OK   walking on floor 2: visible aunty2, brother2, sister2, uncle2
+OK   walking on floor 3: visible aunty3, little3, uncle3
+OK   in front of Mom: prompt "E · Talk to Mom"
+OK   E: talk panel "Mom · 1st floor · Kitchen: “You are back! Sit, sit. Shall I make you a cup of tea?”"
+OK   Mom turned to face you (-0.34 → 0.23 rad)
+OK   walked away: the conversation ends
+OK   Dad (floor 1): “Come, sit with me. How was your day? The news is on.”
+OK   Uncle (floor 2): “Arre, come in! Tell me, how is everything going?”
+OK   Aunty (floor 2): “Good timing, food is almost ready. You will eat with us, no?”
+OK   Brother (floor 2): “Hey! Want to play a game later? I just set it up.”
+OK   Sister (floor 2): “Oh hi! Come see the view from the balcony, it is lovely right now.”
+OK   Uncle (floor 3): “Welcome, welcome! Come, sit. Have you eaten?”
+OK   Aunty (floor 3): “You came up! I made something sweet, wait, let me get you some.”
+OK   Little Sister (floor 3): “Yay, you are here! Will you play with me? Please?”
+OK   walked straight at Mom: stopped 0.44 m from her
+OK   Dollhouse view: your character is shown on the 1st floor (mom1, dad1, me1)
+OK   back in Walk view: your character is hidden (you are the camera)
+OK   Show family members off: nobody shown, no collision (0)
+OK   console errors (other than blocked web fonts): none

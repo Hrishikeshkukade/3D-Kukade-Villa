@@ -1,6 +1,6 @@
 // Walking settings: speed, mouse sensitivity, head bob and lift sounds, remembered in this browser (localStorage).
 // Multipliers on the defaults in app.js (walk 1.4 m/s, Shift 2.8 m/s; look 0.0024 rad per pixel).
-export const NAV_DEFAULTS = Object.freeze({ speed: 1, sensitivity: 1, headBob: true, liftSound: true, pad: null });
+export const NAV_DEFAULTS = Object.freeze({ speed: 1, sensitivity: 1, headBob: true, liftSound: true, pad: null, family: true });
 export const NAV_LIMITS = Object.freeze({ speed: [0.5, 2], sensitivity: [0.25, 3] });
 const KEY = 'kukade.nav.v1';
 
@@ -13,6 +13,7 @@ export function sanitize(o = {}) {
     liftSound: o.liftSound === undefined ? NAV_DEFAULTS.liftSound : !!o.liftSound,
     // On-screen walking controls: null = automatic (shown on touch screens), true / false = chosen.
     pad: o.pad === true || o.pad === false ? o.pad : null,
+    family: o.family === undefined ? NAV_DEFAULTS.family : !!o.family,
   };
 }
 export function loadNav(storage = globalThis.localStorage) {

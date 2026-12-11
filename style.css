@@ -94,6 +94,15 @@ input[type=range] { width: 100%; height: 28px; accent-color: var(--accent); }
 #joy, #joyKnob { user-select: none; -webkit-user-select: none; }
 /* With the on-screen controls showing, the lift panel sits above them */
 body.touch #liftPanel { bottom: 214px; }
+#talkPanel { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); padding: 12px 16px; border-radius: 16px; background: rgba(252, 250, 246, 0.95); box-shadow: var(--shadow); z-index: 13; display: grid; gap: 6px; }
+#talkPanel.hidden { display: none; }
+#talkPanel .tk-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+#talkPanel .tk-head b { font-size: 17px; }
+#talkPanel .tk-head span { font-size: 12px; color: var(--muted); }
+#talkPanel p { margin: 0; font-size: 15px; line-height: 1.4; }
+#talkPanel button { justify-self: end; }
+body.touch #talkPanel { bottom: auto; top: 112px; }
+@media (max-height: 500px) { body.touch #talkPanel { top: 56px; width: min(420px, 50vw); } }
 #act { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); padding: 8px 16px; border: 0; border-radius: 999px; background: rgba(31, 29, 26, 0.82); color: #fff; font: 600 14px/1.2 inherit; z-index: 12; cursor: pointer; }
 #act.hidden, #liftPanel.hidden { display: none; }
 #liftPanel { position: fixed; right: 12px; bottom: 18px; width: 132px; padding: 10px; border-radius: 16px; background: rgba(40, 44, 48, 0.88); color: #fff; z-index: 12; text-align: center; box-shadow: var(--shadow); }
