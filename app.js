@@ -146,7 +146,18 @@ const liftMirror = (() => {
   const w = m.x1 - m.x0, h = m.y1 - m.y0, res = LITE ? 256 : 512;
   const r = new Reflector(new THREE.PlaneGeometry(w, h), { textureWidth: res, textureHeight: Math.round(res * h / w), color: 0xc4ccd0, clipBias: 0.003 });
   r.position.set((m.x0 + m.x1) / 2, (m.y0 + m.y1) / 2, m.z - 0.003); r.rotation.y = Math.PI; r.visible = false; r.name = 'lift-mirror';
-  elevator.car.add(r); return r;
+  elevator.car.add(r);
+  // The mirror only sees the car and the landing in front of it: draw just this floor (and no
+  // street, trees or other floors) for the reflection, which halves its cost.
+  const draw = r.onBeforeRender.bind(r);
+  r.onBeforeRender = (rend, sc, cam) => {
+    const k = levelOf(elevator.logic.y + 0.05), keep = [];
+    for (const o of [house.site, rain, ...house.levels]) { keep.push(o.visible); }
+    house.site.visible = false; rain.visible = false;
+    house.levels.forEach((g, n) => (g.visible = g.visible && n === k));
+    try { draw(rend, sc, cam); } finally { [house.site, rain, ...house.levels].forEach((o, i) => (o.visible = keep[i])); }
+  };
+  return r;
 })();
 // The family (Phase E). Each person hangs on their floor's level group so they hide with it.
 const family = createFamily(THREE, { levelY: lv, config: { enabled: loadNav().family } });
@@ -262,12 +273,12 @@ function setTime(t) {
 // ---------- weather (Phase K) ----------
 const WEATHER = { clear: { grey: 0, sun: 1, hemi: 1, fog: 1 }, cloudy: { grey: 0.65, sun: 0.35, hemi: 1.25, fog: 1.6 }, rain: { grey: 0.85, sun: 0.15, hemi: 1.05, fog: 2.6 } };
 // Rain: short streaks in a box that follows the camera; hidden when you are indoors.
-const RAIN_N = LITE ? 1400 : 3200, RAIN_BOX = [36, 22, 36];
+const RAIN_N = LITE ? 2200 : 5000, RAIN_BOX = [22, 14, 22];
 const rainGeo = new THREE.BufferGeometry();
 const rainPos = new Float32Array(RAIN_N * 6);
-for (let i = 0; i < RAIN_N; i++) { const x = (Math.random() - 0.5) * RAIN_BOX[0], y = Math.random() * RAIN_BOX[1], z = (Math.random() - 0.5) * RAIN_BOX[2]; rainPos.set([x, y, z, x + 0.02, y - 0.38, z + 0.01], i * 6); }
+for (let i = 0; i < RAIN_N; i++) { const x = (Math.random() - 0.5) * RAIN_BOX[0], y = Math.random() * RAIN_BOX[1], z = (Math.random() - 0.5) * RAIN_BOX[2]; rainPos.set([x, y, z, x + 0.03, y - 0.55, z + 0.015], i * 6); }
 rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: '#b8c6d4', transparent: true, opacity: 0.45, depthWrite: false }));
+const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: '#8fa3b8', transparent: true, opacity: 0.7, depthWrite: false, fog: false }));
 rain.frustumCulled = false; rain.visible = false; rain.name = 'rain'; scene.add(rain);
 function updateRain(dt) {
   const on = state.weather === 'rain' && !photo;
@@ -1928,6 +1939,7 @@ function frame() {
   if (interiors) interiors.update(dt);
   stepDayCycle(dt);
   updateRain(dt);
+  cullSmallThings();
   if (liftMirror) liftMirror.visible = state.started && (state.view === 'walk' || !!state.tour) && elevator.inCar(camera.position.x, camera.position.z, camera.position.y - (player.pose ? 1.1 : 1.6));
   if (state.started) updateInteract();
   // Family: in walk view and the tour only your floor's people are drawn; your own character
@@ -1940,6 +1952,15 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
+// Light switches and room overlays are tiny: in walk view only your own floor's are drawn.
+let cullKey = '';
+function cullSmallThings() {
+  const walk = state.started && (state.view === 'walk' || !!state.tour);
+  const k = walk ? levelOf(camera.position.y - 1.6) : -1, key = `${walk}|${k}|${interiors ? interiors.items.length : 0}`;
+  if (key === cullKey) return; cullKey = key;
+  for (const sw of lights.switches) sw.group.visible = !walk || sw.level === k;
+  house.levels.forEach((g, n) => { const o = g.getObjectByName(`interiors-${n}`); if (o) o.visible = !walk || n === k; });
+}
 function familyTick(dt, firstPerson = state.view === 'walk' || !!state.tour) {
   family.update(dt, { viewer: camera.position, mode: firstPerson ? 'walk' : 'overview', floor: levelOf(camera.position.y - (player.pose && !state.tour ? 1.1 : 1.6)), showSelf: state.started && !firstPerson,
     me: firstPerson && state.started && !state.tour && !shotOn ? { x: player.x, z: player.z, feet: player.feet, busy: !!talking || !!player.pose || inLift() || !!infoItem || !$('lightPanel').classList.contains('hidden'), free: (x, z, y) => !blocked(x, z, y, true, 0.25) } : null });
