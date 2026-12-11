@@ -62,3 +62,44 @@ export function liftHum(on) {
     h.o.stop(t + 0.7); h.o2.stop(t + 0.7);
   }
 }
+// Door: latch click and a short wooden creak (opening) or thud (closing).
+export function doorSwing(opening = true) {
+  if (!ready()) return;
+  const t = ctx.currentTime;
+  if (opening) { noise(0.06, { gain: 0.2, freq: 1800, q: 2, attack: 0.002 }); tone(180, t + 0.05, 0.5, 0.03, 'sawtooth'); }
+  else { tone(90, t + 0.55, 0.25, 0.2, 'sine'); noise(0.08, { gain: 0.25, freq: 600, q: 1, attack: 0.002 }); }
+}
+
+// Footstep on a tiled floor: a short soft thump plus a little grit.
+export const stats = { steps: 0, greets: 0 };
+export function footstep(level = 1) {
+  stats.steps++;
+  if (!ready()) return;
+  const t = ctx.currentTime, v = 0.5 + Math.random() * 0.3;
+  tone(70 + Math.random() * 20, t, 0.09, 0.09 * level * v, 'sine');
+  noise(0.05, { gain: 0.05 * level * v, freq: 1400 + Math.random() * 600, q: 0.8, attack: 0.003 });
+}
+// "Hey" cue when a family member comes to talk to you: two soft rising notes.
+export function greet() { stats.greets++; if (!ready()) return; const t = ctx.currentTime; tone(523, t, 0.25, 0.07); tone(659, t + 0.12, 0.35, 0.07); }
+
+// Rain: a looped band of noise; quieter and duller indoors. rain(false) fades it out.
+let rainNode = null;
+export function rain(on, indoors = false) {
+  if (!ready()) return;
+  const t = ctx.currentTime;
+  if (on && !rainNode) {
+    const n = ctx.sampleRate * 2, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const s = ctx.createBufferSource(); s.buffer = b; s.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 3000;
+    const g = ctx.createGain(); g.gain.value = 0;
+    s.connect(f).connect(g).connect(master); s.start();
+    rainNode = { s, f, g, indoors: null };
+  }
+  if (!rainNode) return;
+  if (!on) { const r = rainNode; rainNode = null; r.g.gain.cancelScheduledValues(t); r.g.gain.setValueAtTime(r.g.gain.value, t); r.g.gain.linearRampToValueAtTime(0, t + 0.8); r.s.stop(t + 0.9); return; }
+  if (rainNode.indoors === indoors) return;
+  rainNode.indoors = indoors;
+  rainNode.g.gain.cancelScheduledValues(t); rainNode.g.gain.setValueAtTime(rainNode.g.gain.value, t); rainNode.g.gain.linearRampToValueAtTime(indoors ? 0.05 : 0.14, t + 1);
+  rainNode.f.frequency.setTargetAtTime(indoors ? 700 : 3000, t, 0.3);
+}
