@@ -85,6 +85,7 @@
       <label class="chk"><input type="checkbox" id="navBob" checked /> Head bob while walking</label>
       <label class="chk"><input type="checkbox" id="liftSound" checked /> Lift sounds (chime, doors, hum)</label>
       <label class="chk"><input type="checkbox" id="navPad" /> On-screen walking controls</label>
+      <label class="chk"><input type="checkbox" id="showFamily" checked /> Show family members</label>
       <p class="set-note">Hold Shift to hurry. Reset camera (⟲, top right) takes you back to the start. Lift: stand in front of the lift door, face it and press E; inside, press G, 1, 2, 3 or T.</p>
     </details>
   </aside>
@@ -127,6 +128,11 @@
   <div id="where" class="hidden" aria-live="polite"></div>
   <div id="hint" class="hidden"></div>
   <button id="act" class="hidden" type="button"></button>
+  <section id="talkPanel" class="hidden" aria-live="polite" aria-label="Talking">
+    <div class="tk-head"><b id="talkRole">Mom</b><span id="talkWhere"></span></div>
+    <p id="talkLine"></p>
+    <button id="talkClose" class="btn sm" type="button">Bye</button>
+  </section>
   <section id="liftPanel" class="hidden" aria-label="Lift buttons">
     <div id="liftInd" aria-live="polite">G</div>
     <div class="lp-floors">

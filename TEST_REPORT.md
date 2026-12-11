@@ -279,3 +279,62 @@ Screenshots: `docs/screenshots/mobile/` (welcome, walking, settings open, lift p
 A real phone. The emulated phone uses the same browser engine as Chrome on Android, but speed, the iPhone Safari address bar, and how the controls feel under a thumb need your check.
 
 Regression on this change (laptop browser): `npm run test:e2e:phaseC` **PASS**, `npm run test:e2e:phaseD` **PASS, 31 / 31**.
+
+## Phase E: family members (2026-12-11)
+
+You chose people built in code. That means no model files, no licence questions, and they stay light for an Intel UHD laptop and phones.
+
+### Implemented
+
+- **Nine family members, by role only** (no names or personal details invented):
+  - 1st floor: Mom (kitchen) and Dad (sitting on the sofa).
+  - 2nd floor: Uncle (sofa), Aunty (kitchen), Brother and Sister (living room).
+  - 3rd floor: Uncle (armchair), Aunty (kitchen) and Little Sister (living room).
+- **Each one looks different:**
+  - Height and build vary.
+  - Clothes differ: Mom wears a saree, Dad a kurta, Uncle a shirt, Aunty a salwar kameez with dupatta, Brother a t-shirt and jeans, Sister a kurti and Little Sister a frock.
+  - Hair differs: bun, braid, long hair, ponytail, short. Dad has greying temples and glasses, and the uncles have moustaches. Mom and the aunties wear a bindi and bangles.
+- **Movement:** each person is built on a small bone hierarchy (hips, spine, chest, neck, head, shoulders, elbows, thighs, knees). Poses: idle (breathing, weight shift), sitting, walking (ready for Phase J), talking (hand gestures, mouth) and waving.
+- **Eye contact:** they turn their head to look at you when you come near.
+- **Your own character** (1st floor, living room) appears only when you are not the camera (Dollhouse or Plan view). In Walk view and the tour, you are the camera and it is hidden.
+- **Talking:**
+  - Walk up to someone and face them. "E · Talk to Mom" appears, or "Tap · Talk to Mom" on a phone.
+  - Press E or tap it. They turn to you, standing people wave, and they talk.
+  - A panel shows their role, floor and room, and one line that fits the role (Mom offers tea). Full conversations, and family members starting conversations themselves, are Phase J.
+  - "Bye", or walking away, ends it.
+- **You cannot walk through standing people.** Sitting people are inside the sofa or armchair, which already blocks you.
+- **Performance:** in Walk view only your floor's family is drawn. They use a soft contact shadow, because the sun shadows are drawn once and do not follow moving people.
+- **Settings:** a "Show family members" switch in Walking settings, remembered. Placement, lines and looks are in `MEMBERS` / `LOOKS` / `FAMILY_CONFIG` in `family.js`.
+
+### Files changed
+
+- `family.js` (new).
+- `app.js`: adds the family to the floors, the talk prompt and panel, the frame update and the setting.
+- `nav-settings.js`, `index.html`, `style.css`.
+- Tests: `test/e2e/phaseE.mjs` (new), `test/nav-settings.spec.mjs`, and `package.json`.
+
+### Results
+
+`npm run test:e2e:phaseE` ran in the real app with real E key presses: **PASS, 31 / 31**.
+
+| Check | Result |
+|---|---|
+| 9 members, right floors | 1st: Dad, Mom · 2nd: Aunty, Brother, Sister, Uncle · 3rd: Aunty, Little Sister, Uncle |
+| Standing people on clear floor | All 6, no furniture or wall inside them |
+| Walking on each floor shows only that floor's family, never your own character | OK on 1st, 2nd, 3rd |
+| In front of Mom | Prompt "E · Talk to Mom". E opens the panel with "Mom · 1st floor · Kitchen: You are back! Sit, sit. Shall I make you a cup of tea?". She turns to you |
+| Walk away | Conversation ends |
+| Talk to each of the other 8 | Panel with their role and line |
+| Walk straight at Mom | Stopped before reaching her |
+| Dollhouse view | Your character shown on the 1st floor. Back in Walk view it is hidden |
+| Show family members off | Nobody shown, no collision |
+| Console | Only the blocked web font |
+
+Regression with the family added: `npm run test:e2e:phaseD` **PASS, 31 / 31**, and `npm run test:e2e:mobile` (upright) **PASS, 29 / 29**. `npm test`: 74 / 74.
+
+Screenshots of every family member, talking to Mom, and the Dollhouse with your character are in `docs/screenshots/phaseE/`.
+
+### Not tested here / remaining
+
+- How they look on your screen. They are stylised figures, not photo-real people.
+- Real conversations with choices, family members coming up to talk on their own, and walking around the flat are Phase J.
