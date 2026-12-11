@@ -10,6 +10,8 @@ const lv = L.levelY;
 const CEIL = L.CEIL;
 export const COLLIDERS = [];
 export const LAMPS = [];
+// Hinged door leaves (Phase F): kept out of the material merge so they can swing.
+export const DOORS = [];
 
 // ---------- facade materials ----------
 const F = L.FACADE;
@@ -124,14 +126,25 @@ function leaf(grp, o, Fl, hingeAlong, closedDir, len, material, double) {
   const h = (o.head || 2.1) - 0.03;
   const pivot = new THREE.Group();
   const geo = new THREE.BoxGeometry(len, h, 0.04); geo.translate(len / 2, h / 2, 0);
-  const lm = new THREE.Mesh(geo, material); lm.castShadow = true; pivot.add(lm);
-  const hg = new THREE.BoxGeometry(0.03, 0.03, 0.15); hg.translate(len - 0.08, 1.0, 0); pivot.add(new THREE.Mesh(hg, M.brass()));
+  const lm = new THREE.Mesh(geo, material); lm.castShadow = true; lm.userData.noMerge = true; pivot.add(lm);
+  const hg = new THREE.BoxGeometry(0.03, 0.03, 0.15); hg.translate(len - 0.08, 1.0, 0);
+  const hm = new THREE.Mesh(hg, M.brass()); hm.userData.noMerge = true; pivot.add(hm);
   const ca = Math.cos(ang) * closedDir, sn = Math.sin(ang) * s;
   const v = alongX ? { x: ca, z: sn } : { x: sn, z: ca };
-  pivot.rotation.y = Math.atan2(-v.z, v.x);
+  const rotOpen = Math.atan2(-v.z, v.x);
+  const rotClosed = alongX ? Math.atan2(0, closedDir) : Math.atan2(-closedDir, 0);
+  pivot.rotation.y = rotOpen;
   const cA = alongX ? (z0 + z1) / 2 : (x0 + x1) / 2;
   pivot.position.set(alongX ? hingeAlong : cA, Fl + 0.01, alongX ? cA : hingeAlong);
   grp.add(pivot);
+  // Closed leaf as a collider (off while open). Doors start open, as the house was drawn.
+  const e0 = Math.min(hingeAlong, hingeAlong + closedDir * len), e1 = Math.max(hingeAlong, hingeAlong + closedDir * len);
+  const collider = alongX ? { x0: e0, x1: e1, z0: cA - 0.03, z1: cA + 0.03, y0: Fl, y1: Fl + h, off: true, door: true }
+    : { x0: cA - 0.03, x1: cA + 0.03, z0: e0, z1: e1, y0: Fl, y1: Fl + h, off: true, door: true };
+  COLLIDERS.push(collider);
+  DOORS.push({ pivot, rotOpen, rotClosed, open: true, t: 1, Fl, collider, tag: o.tag, main: !!o.main, double: !!double,
+    key: `${Fl.toFixed(2)}|${o.r.join(',')}`, ox: (x0 + x1) / 2, oz: (z0 + z1) / 2,
+    cx: alongX ? (hingeAlong + (hingeAlong + closedDir * len)) / 2 : cA, cz: alongX ? cA : (hingeAlong + (hingeAlong + closedDir * len)) / 2 });
 }
 
 // one opening: fill wall below sill / above head, plus frame, glass or leaf
@@ -489,7 +502,7 @@ function buildSite() {
 }
 
 export function buildHouse() {
-  COLLIDERS.length = 0; LAMPS.length = 0;
+  COLLIDERS.length = 0; LAMPS.length = 0; DOORS.length = 0;
   const levels = [buildGround(), buildFlat(1), buildFlat(2), buildFlat(3), buildTerrace()];
   // full-height facade elements, split per level so the dollhouse can hide upper floors
   facadeSegment(levels[1], lv(1) - 0.15, lv(2) - 0.15, true); facadeSegment(levels[2], lv(2) - 0.15, lv(3) - 0.15, true);
@@ -497,7 +510,7 @@ export function buildHouse() {
   for (const l of LAMPS) l.level = l.y < 4 ? 0 : Math.max(1, Math.min(4, Math.floor((l.y - 4.05) / 3.3) + 1));
   const site = buildSite();
   levels.forEach(mergeByMaterial); mergeByMaterial(site);
-  return { levels, site, colliders: COLLIDERS, lamps: LAMPS };
+  return { levels, site, colliders: COLLIDERS, lamps: LAMPS, doors: DOORS };
 }
 
 // ---------- walkable heights ----------
