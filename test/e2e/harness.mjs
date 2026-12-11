@@ -10,7 +10,7 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const NM = path.join(root, 'node_modules');
 const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' };
 
-export async function openApp({ width = 1280, height = 720, startWalk = true } = {}) {
+export async function openApp({ width = 1280, height = 720, startWalk = true, mobile = false, scale = 1 } = {}) {
   const srv = http.createServer((req, res) => {
     const p = path.join(root, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
     if (!p.startsWith(root)) { res.writeHead(403); return res.end(); }
@@ -18,7 +18,8 @@ export async function openApp({ width = 1280, height = 720, startWalk = true } =
   }).listen(0);
   const port = srv.address().port;
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const page = await browser.newPage({ viewport: { width, height } });
+  // mobile: a phone (touch screen, coarse pointer, mobile viewport) instead of a desktop browser.
+  const page = await browser.newPage(mobile ? { viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: scale } : { viewport: { width, height } });
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
@@ -33,7 +34,7 @@ export async function openApp({ width = 1280, height = 720, startWalk = true } =
   await page.goto(`http://localhost:${port}/index.html`);
   await page.waitForFunction(() => window.__kukade && !document.getElementById('btnStart').disabled, null, { timeout: 600000, polling: 1000 });
   await page.evaluate(() => window.__kukade.extrasReady);
-  if (startWalk) await page.click('#btnStart');
+  if (startWalk) await (mobile ? page.tap('#btnStart') : page.click('#btnStart'));
   await page.waitForTimeout(500);
   const close = async () => { await browser.close(); srv.close(); };
   return { page, errors, close, port };

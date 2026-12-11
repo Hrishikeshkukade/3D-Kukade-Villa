@@ -1,0 +1,30 @@
+version: Version 2026-12-11 · Phone version
+OK   [landscape] lighter graphics on a phone: {"lite":true,"ao":false,"pr":1,"shadow":2048}
+OK   [landscape] welcome card fits on screen
+OK   [landscape] settings start closed on a phone
+OK   [landscape] #topbar is visible and inside the screen
+OK   [landscape] #joy is visible and inside the screen
+OK   [landscape] #touchCtl is visible and inside the screen
+OK   [landscape] #minimap is visible and inside the screen
+OK   [landscape] #where is visible and inside the screen
+OK   [landscape] #btnPanel is visible and inside the screen
+OK   [landscape] joystick and turn buttons do not overlap
+OK   [landscape] top bar and map do not overlap
+OK   [landscape] ☰ opens settings, fully on screen (300×326)
+OK   [landscape] ✕ closes settings
+OK   [landscape] ☰ again closes settings
+OK   [landscape] joystick pushed up for 2 s: walked 2.84 m forward
+OK   [landscape] let go of the joystick: walker stops
+OK   [landscape] Run on: 5.69 m in 2 s (walk 2.84 m)
+OK   [landscape] hold turnL: yaw changed 1.39 rad, released on lift-off
+OK   [landscape] hold turnR: yaw changed -1.31 rad, released on lift-off
+OK   [landscape] hold lookU: pitch changed 0.91 rad, released on lift-off
+OK   [landscape] hold lookD: pitch changed -0.91 rad, released on lift-off
+OK   [landscape] drag on the screen turns the view (0.40 rad)
+OK   [landscape] lift prompt on screen: "Tap · Call the lift"
+OK   [landscape] tapping the prompt called the lift
+OK   [landscape] lift arrived at G with doors open (DOORS_OPEN)
+OK   [landscape] walked into the car with the joystick (10.25, 8.83)
+OK   [landscape] lift buttons on screen, clear of the walking controls (400×50 at 222,56)
+OK   [landscape] tapped 2: rode to the 2nd floor (feet 7.35)
+OK   [landscape] console errors (other than blocked web fonts): none
