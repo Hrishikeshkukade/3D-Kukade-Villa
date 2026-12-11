@@ -95,7 +95,7 @@ for (const [x, z, feet, want] of [[3.5, 4.0, lv(1), '1st floor · Living Room + 
 }
 
 // 6. Screenshot of the interface: settings open, label visible (1st floor living room)
-await page.evaluate(() => { document.getElementById('walkSet').open = true; Object.assign(window.__kukade.player, { x: 6.8, z: 5.2, feet: 4.05, targetFeet: 4.05, yaw: 0.9, pitch: -0.05 }); window.__kukade.updateWalk(1 / 60); });
+await page.evaluate(() => { window.__kukade.showTab('walk'); Object.assign(window.__kukade.player, { x: 6.8, z: 5.2, feet: 4.05, targetFeet: 4.05, yaw: 0.9, pitch: -0.05 }); window.__kukade.updateWalk(1 / 60); });
 await page.waitForTimeout(1500);
 await page.screenshot({ path: path.join(out, 'C1_settings_and_where_label.jpg'), quality: 85 });
 

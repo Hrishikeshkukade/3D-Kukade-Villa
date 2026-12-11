@@ -43,8 +43,9 @@ await tryCall(1, 10.25, 6.65, 0, 0, false, 'standing in front but facing away');
 await tryCall(1, 10.25, 3.0, 0, 0, false, 'far away in the flat');
 
 // After touching a setting (keyboard focus on the checkbox / slider), E must still call.
-await page.evaluate(() => { const d = document.getElementById('walkSet'); d.open = true; });
+await page.evaluate(() => window.__kukade.showTab('lift'));
 await page.click('#liftSound'); await page.click('#liftSound');
+await page.evaluate(() => window.__kukade.showTab('walk'));
 await page.click('#navSpeed');
 await tryCall(1, 10.25, 6.65, Math.PI, 0, true, 'after clicking Walking settings (focus on a slider)');
 
