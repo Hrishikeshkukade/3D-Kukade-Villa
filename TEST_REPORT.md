@@ -457,6 +457,8 @@ What was optimised:
 
 The test's own target of under 1,500 draw calls with full graphics is missed on the road view, as it was before this work (1,642). With phone graphics every spot is under 1,500. Logs: `docs/screenshots/phaseM/perf-before.txt` and `perf-log.txt`.
 
+Pictures: doors, lights, TV, fridge, wardrobe, curtains, lamp, sitting and lying in `docs/screenshots/phaseFGHI/`; Brother walking up, the talk panel with choices, rain, cloudy sky, lift mirror, screenshot mode, a saved picture and every panel tab in `docs/screenshots/phaseJKL/`.
+
 ### Not tested here (please check by hand)
 
 - How smooth it feels on your laptop and phone, and how the sounds sound (the cloud browser has no speakers or real graphics card).
