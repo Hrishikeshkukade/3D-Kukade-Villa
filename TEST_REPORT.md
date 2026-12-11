@@ -224,3 +224,58 @@ Fixed:
 
 Screenshot and log are in `docs/screenshots/phaseD-fix/`.
 Regression: `npm run test:e2e:phaseD` rerun on this fix: **PASS, 31 / 31**.
+
+## Phone version (2026-12-11, asked for before Phase E)
+
+Asked for:
+- Make the site work on a phone, so the lift can be tested while travelling.
+- Add an open / close button for the settings panel (floors, walking settings), so it doesn't get in the way while walking.
+- Add walking controls.
+
+### Found (emulated phone, 390 × 844 upright and 844 × 390 sideways, touch screen)
+
+- Sideways, the phone got the laptop layout. The settings panel covered the left half of the screen and the joystick, and there was no button to close it.
+- The only walking control was the joystick. There were no on-screen buttons to turn, look up or down, or run.
+- Phones got the laptop's full graphics: ambient occlusion pass, 4096 shadow map, up to 2× pixel density. That's heavy enough to stall or crash a phone browser.
+- A cancelled touch (a call or notification arriving) could leave the joystick stuck "walking".
+
+### Changed
+
+- **Settings panel:** a ☰ button in the top bar opens and closes it on every screen. The panel itself has a ✕ close button. On phones it starts closed. It scrolls inside the screen instead of running off it.
+- **Walking controls** (touch screens; can be switched on for any screen in Walking settings):
+  - The move stick, plus hold ◀ ▶ to turn and hold ▲ ▼ to look up and down.
+  - **Run** switches between walking and running.
+  - Dragging on the screen still looks around too.
+- **Lift on a phone:** standing in front of the door shows a "Tap · Call the lift" button. Inside, the lift buttons sit above the walking controls when the phone is upright, and in one row across the top when it is sideways.
+- **Sideways layout:** compact top bar, smaller map, hint bar hidden, and the settings panel fits the screen height.
+- **Lighter graphics on phones:** no ambient occlusion, a 2048 shadow map, and at most 1.5× pixel density. Add `?full` to the address to force full quality, or `?lite` to try the lighter version on a laptop.
+- A cancelled touch now stops the walker.
+
+### Results
+
+`npm run test:e2e:mobile` (emulated phone, real taps and real touch events; the app's walk and lift steps at 60 fps): **PASS, 29 / 29 upright and 29 / 29 sideways**.
+
+| Check | Upright | Sideways |
+|---|---|---|
+| Lighter graphics switched on | OK | OK |
+| Welcome card fits | OK | OK |
+| Settings start closed; top bar, stick, turn buttons, map, where label, ☰ all on screen and not overlapping | OK | OK |
+| ☰ opens settings (fully on screen), ✕ closes, ☰ again closes | OK | OK |
+| Stick pushed up 2 s: walks forward; let go: stops | OK | OK |
+| Run: about twice as far | OK | OK |
+| Hold ◀, ▶, ▲, ▼: turns and looks, stops on lift-off | OK | OK |
+| Drag on the screen turns the view | OK | OK |
+| Lift: "Tap · Call the lift" on screen, tap calls the lift, it arrives and opens | OK | OK |
+| Walk into the car with the stick; lift buttons on screen, clear of the controls | OK | OK |
+| Tap 2: rides to the 2nd floor | OK | OK |
+| Console | Only the blocked web font (offline test browser) | same |
+
+Screenshots: `docs/screenshots/mobile/` (welcome, walking, settings open, lift prompt, inside the lift, arrived) for both orientations.
+
+`npm test`: 74 / 74.
+
+### Not tested here
+
+A real phone. The emulated phone uses the same browser engine as Chrome on Android, but speed, the iPhone Safari address bar, and how the controls feel under a thumb need your check.
+
+Regression on this change (laptop browser): `npm run test:e2e:phaseC` **PASS**, `npm run test:e2e:phaseD` **PASS, 31 / 31**.

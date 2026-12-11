@@ -75,6 +75,25 @@ input[type=range] { width: 100%; height: 28px; accent-color: var(--accent); }
 #walkSet .set-note { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
 #minimap { position: fixed; right: 12px; top: 76px; border-radius: 14px; background: var(--glass); box-shadow: var(--shadow); z-index: 9; }
 #hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: rgba(31, 29, 26, 0.7); color: #fff; font-size: 13px; z-index: 9; pointer-events: none; white-space: nowrap; }
+/* Settings panel: open / close */
+#panel { max-height: calc(100vh - 96px); max-height: calc(100dvh - 96px); overflow: auto; overscroll-behavior: contain; }
+#panel.collapsed { display: none; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; margin: -4px -4px -4px 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.panel-head .icon { width: 34px; height: 34px; }
+#btnPanel.on { background: var(--ink); color: #fff; }
+/* On-screen walking controls */
+#touchCtl { position: fixed; right: 18px; bottom: 22px; display: grid; grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(3, 54px); gap: 6px; z-index: 9; touch-action: none; user-select: none; -webkit-user-select: none; }
+#touchCtl.hidden { display: none; }
+#touchCtl button { border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.7); background: rgba(255, 255, 255, 0.3); color: #fff; font: 600 18px/1 sans-serif; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); touch-action: none; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+#touchCtl button.on { background: rgba(255, 255, 255, 0.75); color: #1f1d1a; text-shadow: none; }
+#touchCtl [data-hold="lookU"] { grid-area: 1 / 2; }
+#touchCtl [data-hold="turnL"] { grid-area: 2 / 1; }
+#touchCtl #btnRun { grid-area: 2 / 2; font-size: 13px; }
+#touchCtl [data-hold="turnR"] { grid-area: 2 / 3; }
+#touchCtl [data-hold="lookD"] { grid-area: 3 / 2; }
+#joy, #joyKnob { user-select: none; -webkit-user-select: none; }
+/* With the on-screen controls showing, the lift panel sits above them */
+body.touch #liftPanel { bottom: 214px; }
 #act { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); padding: 8px 16px; border: 0; border-radius: 999px; background: rgba(31, 29, 26, 0.82); color: #fff; font: 600 14px/1.2 inherit; z-index: 12; cursor: pointer; }
 #act.hidden, #liftPanel.hidden { display: none; }
 #liftPanel { position: fixed; right: 12px; bottom: 18px; width: 132px; padding: 10px; border-radius: 16px; background: rgba(40, 44, 48, 0.88); color: #fff; z-index: 12; text-align: center; box-shadow: var(--shadow); }
@@ -106,7 +125,6 @@ input[type=range] { width: 100%; height: 28px; accent-color: var(--accent); }
   #btnFull { display: none; }
   .mob { display: grid; }
   #panel { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 55vh; overflow: auto; }
-  #panel.collapsed { display: none; }
   .seg.wide button, .chips button { min-height: 36px; font-size: 13px; }
   #tour { left: 8px; right: 8px; bottom: 8px; width: auto; padding: 14px; max-height: 46vh; overflow: auto; display: flex; flex-direction: column; }
   .t-ctrl { position: sticky; bottom: 0; padding-top: 8px; background: rgba(252, 250, 246, 0.94); }
@@ -123,10 +141,11 @@ input[type=range] { width: 100%; height: 28px; accent-color: var(--accent); }
   #where { top: 214px; right: 8px; font-size: 12px; max-width: 60vw; }
   #toast { top: 112px; max-width: calc(100vw - 24px); }
   #joy { left: 18px; bottom: 18px; }
-  #liftPanel { bottom: 150px; right: 8px; width: 112px; padding: 8px; }
+  #liftPanel, body.touch #liftPanel { bottom: 214px; right: 8px; width: 112px; padding: 8px; }
+  #touchCtl { right: 10px; bottom: 14px; grid-template-columns: repeat(3, 50px); grid-template-rows: repeat(3, 50px); }
   #liftPanel button { width: 36px; height: 36px; font-size: 14px; }
   #liftPanel .lp-keys { display: none; }
-  #hint { bottom: 150px; font-size: 12px; max-width: calc(100vw - 24px); white-space: normal; text-align: center; }
+  #hint { bottom: 196px; font-size: 12px; max-width: calc(100vw - 24px); white-space: normal; text-align: center; }
   #welcome { place-items: end stretch; background: linear-gradient(0deg, rgba(20, 16, 12, 0.78), rgba(20, 16, 12, 0) 62%); padding: 5vh 20px; }
 }
 @media (max-width: 420px) {
@@ -147,4 +166,31 @@ input[type=range] { width: 100%; height: 28px; accent-color: var(--accent); }
   .ph-note { font-size: 12px; line-height: 1.3; }
   #phStatus { min-height: 2.5em; font-size: 14px; }
   .ph-quality select, #phSave, #phExit { min-height: 40px; }
+}
+
+/* Phones held sideways (short screens): compact top bar, small map, lift buttons in one row
+   across the top, settings panel scrolls within the screen. */
+@media (max-height: 500px) {
+  #topbar { top: 6px; left: 8px; right: 8px; padding: 4px 6px 4px 12px; gap: 6px; flex-wrap: nowrap; }
+  .brand { display: none; }
+  #viewSeg button { padding: 6px 10px; }
+  #btnTour, #btnPhoto { min-height: 34px; padding: 6px 10px; }
+  #btnFull { display: none; }
+  #panel { top: 56px; bottom: 8px; left: 8px; right: auto; width: 300px; max-height: none; padding: 12px; gap: 10px; }
+  #minimap { top: 56px; right: 8px; width: 110px; height: 92px; }
+  #where { top: 154px; right: 8px; font-size: 12px; max-width: 40vw; }
+  #toast { top: 56px; }
+  #hint { display: none; }
+  #joy { left: 18px; bottom: 14px; width: 110px; height: 110px; }
+  #joyKnob { left: 35px; top: 35px; }
+  #touchCtl { right: 12px; bottom: 10px; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 46px); gap: 4px; }
+  #liftPanel, body.touch #liftPanel { top: 56px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); width: auto; padding: 6px 8px; display: flex; align-items: center; gap: 8px; }
+  #liftPanel.hidden { display: none; }
+  #liftInd { margin: 0; width: 56px; font-size: 16px; }
+  #liftPanel .lp-floors { display: flex; flex-direction: row-reverse; gap: 6px; }
+  #liftPanel .lp-doors { margin: 0; gap: 6px; }
+  #liftPanel button { width: 38px; height: 38px; font-size: 14px; }
+  #liftPanel .lp-doors button { width: 46px; }
+  #liftPanel .lp-keys { display: none; }
+  #act { top: auto; bottom: 130px; }
 }

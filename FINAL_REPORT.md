@@ -13,6 +13,7 @@ Work now follows [`docs/ROADMAP.md`](docs/ROADMAP.md), one phase at a time. Each
 | B. Stairs and terrace fixes | Done and tested: stair walls removed, way down open on every floor, handrails, terrace lift landing and wall. Follow-up: entrance walkway walkable in and out, version line on the welcome card. |
 | C. Walking and navigation | Done and tested: walking settings (speed, mouse sensitivity, head bob), where-am-I label, sliding round corners, lobby door fix, never frozen inside furniture |
 | D. Working lift | Done and tested: one car for all 5 stops, sliding doors, call and car buttons (E or tap), floor displays, ride with the car, doorway safety, sounds with an on/off switch |
+| Phone version (before E) | Done and tested: fits phones upright and sideways, settings open/close, on-screen walking controls, tap to use the lift, lighter graphics on phones |
 | E to N | Not started |
 
 ## 1. What is done (photoreal and Blender pass, 2026-12-09)

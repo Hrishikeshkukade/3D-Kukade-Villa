@@ -26,15 +26,20 @@ import { createElevator } from './elevator.js';
 
 const $ = (id) => document.getElementById(id);
 // Shown on the welcome card, so a stale browser cache is easy to spot after an update.
-export const BUILD = '2026-12-11 · Phase D lift (E fix)';
+export const BUILD = '2026-12-11 · Phone version';
 $('build').textContent = 'Version ' + BUILD;
 const lv = L.levelY;
 const isTouch = matchMedia('(pointer: coarse)').matches;
+document.body.classList.toggle('touch', isTouch);
+// Phones and tablets: lighter graphics so the walkthrough loads and runs smoothly (no ambient
+// occlusion pass, smaller shadow map, at most 1.5× pixel density). ?lite forces it, ?full turns it off.
+const QS = new URLSearchParams(location.search);
+const LITE = QS.has('lite') || (isTouch && !QS.has('full'));
 const CENTER = new THREE.Vector3(6.4, 0, 7.6);
 
 // ---------- renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // AgX keeps saturated materials (terracotta jali, foliage) from going flat and handles
@@ -99,7 +104,7 @@ function updateEnvironment() {
 const SKY = { dayT: new THREE.Color('#4a86cc'), dayH: new THREE.Color('#e6edf2'), setT: new THREE.Color('#4a5f9a'), setH: new THREE.Color('#f3a868'), nT: new THREE.Color('#050b18'), nH: new THREE.Color('#1b2742') };
 const hemi = new THREE.HemisphereLight('#dfe8f2', '#8a7a66', 0.5); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff4e0', 3); sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.02; sun.shadow.radius = 3;
+sun.shadow.mapSize.set(LITE ? 2048 : 4096, LITE ? 2048 : 4096); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.02; sun.shadow.radius = 3;
 Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 120 });
 sun.target.position.copy(CENTER).setY(6); scene.add(sun, sun.target);
 const POOL = [];
@@ -310,7 +315,11 @@ function updateWalk(dt) {
   if (keys.KeyA || keys.ArrowLeft) fx -= 1; if (keys.KeyD || keys.ArrowRight) fx += 1;
   fx += joy.x; fz += -joy.y;
   const len = Math.hypot(fx, fz); if (len > 1) { fx /= len; fz /= len; }
-  const speed = (keys.ShiftLeft || keys.ShiftRight ? 2.8 : 1.4) * nav.speed;
+  const speed = (keys.ShiftLeft || keys.ShiftRight || padRun ? 2.8 : 1.4) * nav.speed;
+  // On-screen turn and look buttons (held down)
+  const tr = 1.6 * nav.sensitivity * dt;
+  if (hold.turnL) player.yaw += tr; if (hold.turnR) player.yaw -= tr;
+  if (hold.lookU) player.pitch = Math.min(1.3, player.pitch + tr * 0.7); if (hold.lookD) player.pitch = Math.max(-1.3, player.pitch - tr * 0.7);
   const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
   // forward = -z rotated by yaw
   const tx = (-sy * fz + cy * fx) * speed, tz = (-cy * fz - sy * fx) * speed;
@@ -442,12 +451,27 @@ addEventListener('touchmove', (e) => {
     }
   }
 }, { passive: true });
-addEventListener('touchend', (e) => {
+const endTouches = (e) => {
   for (const t of e.changedTouches) {
     if (t.identifier === joy.id) { joy.id = null; joy.x = joy.y = 0; jKnob.style.transform = ''; }
     if (lookTouch && t.identifier === lookTouch.id) lookTouch = null;
   }
+};
+addEventListener('touchend', endTouches);
+addEventListener('touchcancel', endTouches); // a call or notification must not leave you walking
+
+// On-screen walking controls: hold ◀ ▶ to turn, ▲ ▼ to look up and down, Run toggles running.
+const hold = { turnL: false, turnR: false, lookU: false, lookD: false };
+let padRun = false;
+document.querySelectorAll('#touchCtl [data-hold]').forEach((b) => {
+  const k = b.dataset.hold;
+  const on = (e) => { hold[k] = true; b.classList.add('on'); e.preventDefault(); b.setPointerCapture?.(e.pointerId); };
+  const off = () => { hold[k] = false; b.classList.remove('on'); };
+  b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
 });
+$('btnRun').onclick = () => { padRun = !padRun; $('btnRun').classList.toggle('on', padRun); $('btnRun').setAttribute('aria-pressed', String(padRun)); $('btnRun').textContent = padRun ? 'Walk' : 'Run'; };
+const padOn = () => (nav.pad == null ? isTouch : nav.pad);
 
 // ---------- orbit / plan ----------
 const orbit = new OrbitControls(camera, renderer.domElement);
@@ -519,14 +543,19 @@ function setView(v) {
   if (state.view === 'plan') { if (state.floor === 'all') state.floor = 1; syncFloorChips(); setPlanCam(); }
   $('minimap').classList.toggle('hidden', state.view !== 'walk');
   $('where').classList.toggle('hidden', state.view !== 'walk' || !!state.tour);
-  $('joy').classList.toggle('hidden', !(state.view === 'walk' && isTouch && !state.tour));
+  syncPad();
   applyFloorVisibility(); updateHint();
+}
+function syncPad() {
+  const show = state.view === 'walk' && !state.tour && state.started && padOn();
+  $('joy').classList.toggle('hidden', !show); $('touchCtl').classList.toggle('hidden', !show);
+  if (!show) { Object.keys(hold).forEach((k) => (hold[k] = false)); joy.x = joy.y = 0; }
 }
 function updateHint() {
   const h = $('hint');
   let txt = '';
   if (state.tour) txt = '';
-  else if (state.view === 'walk') txt = isTouch ? 'Left stick to walk · drag right side to look' : document.pointerLockElement ? 'WASD / arrows to walk · Shift to hurry · E to call the lift · Esc to free mouse' : 'Click to look around · WASD / arrows to walk · E at the lift door to call it';
+  else if (state.view === 'walk') txt = isTouch ? 'Stick to walk · drag the screen or use ◀ ▶ ▲ ▼ to look · tap the lift prompt' : document.pointerLockElement ? 'WASD / arrows to walk · Shift to hurry · E to call the lift · Esc to free mouse' : 'Click to look around · WASD / arrows to walk · E at the lift door to call it';
   else if (state.view === 'doll') txt = isTouch ? 'Drag to rotate · pinch to zoom · two fingers to pan' : 'Drag to rotate · scroll to zoom · right-drag to pan';
   else txt = 'Drag to pan · scroll / pinch to zoom';
   h.textContent = txt; h.classList.toggle('hidden', !txt || !state.started);
@@ -657,7 +686,7 @@ function startTour() {
   state.tour = { i: -1, paused: false, dwell: 0, inside: true, phase: 'idle', token: 0 };
   state.view = 'walk'; orbit.enabled = orbitO.enabled = false; activeCam = camera; camera.fov = 62; camera.updateProjectionMatrix();
   document.querySelectorAll('#viewSeg button').forEach((b) => b.classList.remove('on'));
-  $('tour').classList.remove('hidden'); $('minimap').classList.remove('hidden'); $('joy').classList.add('hidden'); $('where').classList.add('hidden');
+  $('tour').classList.remove('hidden'); $('minimap').classList.remove('hidden'); $('joy').classList.add('hidden'); $('touchCtl').classList.add('hidden'); $('where').classList.add('hidden');
   applyFloorVisibility(); updateHint();
   gotoStop(0);
 }
@@ -834,6 +863,7 @@ gtao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.6, thickness: 1.2, s
 gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 7, rings: 2, samples: 16 });
 gtao.blendIntensity = 1.0;
 composer.addPass(gtao);
+gtao.enabled = !LITE;
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.3, 0.55, 1.35);
 composer.addPass(bloom);
 composer.addPass(new SMAAPass(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio()));
@@ -1491,21 +1521,26 @@ function syncNavUI() {
   $('navSens').value = nav.sensitivity; $('navSensLbl').textContent = nav.sensitivity.toFixed(2).replace(/0$/, '') + '×';
   $('navBob').checked = nav.headBob;
   $('liftSound').checked = nav.liftSound;
+  $('navPad').checked = padOn();
 }
 $('navSpeed').oninput = (e) => { nav.speed = parseFloat(e.target.value); saveNav(nav); syncNavUI(); };
 $('navSens').oninput = (e) => { nav.sensitivity = parseFloat(e.target.value); saveNav(nav); syncNavUI(); };
 $('navBob').onchange = (e) => { nav.headBob = e.target.checked; saveNav(nav); };
+$('navPad').onchange = (e) => { nav.pad = e.target.checked; saveNav(nav); syncPad(); };
 $('liftSound').onchange = (e) => { nav.liftSound = e.target.checked; saveNav(nav); elevator.setSound(nav.liftSound); };
 syncNavUI();
 $('btnFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
-$('btnPanel').onclick = () => $('panel').classList.toggle('collapsed');
+function showSettings(open) { $('panel').classList.toggle('collapsed', !open); $('btnPanel').setAttribute('aria-expanded', String(open)); $('btnPanel').classList.toggle('on', open); }
+$('btnPanel').onclick = () => showSettings($('panel').classList.contains('collapsed'));
+$('panelClose').onclick = () => showSettings(false);
 const tourBtnLabel = () => { const sm = innerWidth < 480; $('btnTour').textContent = state.tour ? (sm ? '■ End' : '■ End Tour') : (sm ? '▶ Tour' : '▶ Start Tour'); };
 setInterval(tourBtnLabel, 300);
 
 $('btnStart').onclick = () => {
   state.started = true;
   $('welcome').classList.add('hidden'); $('topbar').classList.remove('hidden'); $('panel').classList.remove('hidden');
-  if (innerWidth <= 760) $('panel').classList.add('collapsed');
+  // Small or touch screens start with the settings closed so they do not cover the view.
+  showSettings(!(isTouch || innerWidth <= 760 || innerHeight <= 500));
   resetPlayer(); state.floor = playerLevel(); syncFloorChips(); setView('walk');
   startAmbience();
   elevator.unlockAudio();
@@ -1554,4 +1589,4 @@ $('loading').classList.add('hidden');
 requestAnimationFrame(frame);
 Promise.all([loadFurniture(), extrasReady]).then(() => { const b = $('btnStart'); b.disabled = false; b.textContent = 'Start Exploring'; });
 // expose for debugging / automated checks
-window.__kukade = { extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, cornerSlide, nav, look, resetPlayer, keys, roomAt, updateWalk, elevator, interact, focusTarget: () => focus, walkFloor, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders };
+window.__kukade = { extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, cornerSlide, nav, look, resetPlayer, keys, roomAt, updateWalk, elevator, hold, LITE, gtao, showSettings, interact, focusTarget: () => focus, walkFloor, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders };

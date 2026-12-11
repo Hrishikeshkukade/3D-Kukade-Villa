@@ -46,12 +46,13 @@
       <button id="btnPhoto" class="btn sm" aria-label="Photo mode" title="Photo mode — photoreal lighting and 4K export">Photo</button>
       <button id="btnReset" class="icon" title="Reset camera" aria-label="Reset camera">⟲</button>
       <button id="btnFull" class="icon" title="Full screen" aria-label="Full screen">⛶</button>
-      <button id="btnPanel" class="icon mob" title="Settings" aria-label="Settings">☰</button>
+      <button id="btnPanel" class="icon" title="Open or close settings" aria-label="Open or close settings" aria-expanded="true">☰</button>
     </div>
   </header>
 
   <!-- control panel -->
-  <aside id="panel" class="hidden">
+  <aside id="panel" class="hidden" aria-label="Settings">
+    <div class="panel-head"><span>Settings</span><button id="panelClose" class="icon" type="button" title="Close settings" aria-label="Close settings">✕</button></div>
     <div class="row">
       <label>Interior style</label>
       <div class="seg wide" id="themeSeg">
@@ -83,6 +84,7 @@
       <input id="navSens" type="range" min="0.25" max="3" step="0.05" value="1" />
       <label class="chk"><input type="checkbox" id="navBob" checked /> Head bob while walking</label>
       <label class="chk"><input type="checkbox" id="liftSound" checked /> Lift sounds (chime, doors, hum)</label>
+      <label class="chk"><input type="checkbox" id="navPad" /> On-screen walking controls</label>
       <p class="set-note">Hold Shift to hurry. Reset camera (⟲, top right) takes you back to the start. Lift: stand in front of the lift door, face it and press E; inside, press G, 1, 2, 3 or T.</p>
     </details>
   </aside>
@@ -140,7 +142,15 @@
     </div>
     <p class="lp-keys">Keys: G 1 2 3 T · O open · C close</p>
   </section>
-  <div id="joy" class="hidden"><div id="joyKnob"></div></div>
+  <div id="joy" class="hidden" aria-label="Move: drag the knob"><div id="joyKnob"></div></div>
+  <!-- On-screen walking controls (touch screens; can be switched on for any screen in Walking settings) -->
+  <div id="touchCtl" class="hidden" aria-label="Walking controls">
+    <button type="button" data-hold="lookU" aria-label="Look up">▲</button>
+    <button type="button" data-hold="turnL" aria-label="Turn left">◀</button>
+    <button type="button" id="btnRun" aria-label="Walk or run" aria-pressed="false">Run</button>
+    <button type="button" data-hold="turnR" aria-label="Turn right">▶</button>
+    <button type="button" data-hold="lookD" aria-label="Look down">▼</button>
+  </div>
   <div id="loading">Loading…</div>
 
   <script type="module" src="app.js"></script>
