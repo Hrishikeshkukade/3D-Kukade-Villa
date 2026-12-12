@@ -464,3 +464,15 @@ Pictures: doors, lights, TV, fridge, wardrobe, curtains, lamp, sitting and lying
 - How smooth it feels on your laptop and phone, and how the sounds sound (the cloud browser has no speakers or real graphics card).
 - The downloaded picture on a phone (iPhone Safari may open it in a new tab instead of saving it).
 - Reading every conversation line; I checked that each of the 27 answers exists and fits the role, not every line on screen.
+
+## Fix: page stuck on "Loading…" after PR 10 (2026-12-12)
+
+**Your report:** after the merge, the link only showed "Loading…".
+
+**Cause:** GitHub Pages lets browsers keep each file for 10 minutes. Opened soon after the update, a browser could mix an old copy of `index.html` with the new `app.js` (or the other way round). The new code then looked for buttons the old page did not have, stopped, and "Loading…" stayed on screen. I could not open the live site from the cloud, but the deployment itself succeeded and the same code starts normally here, so a mixed cache is the explanation that fits.
+
+**Fix:**
+- Every module is now loaded as `file.js?v=<fingerprint of that file>` through the import map in `index.html` (`npm run stamp` writes it; `npm test` fails if it was forgotten). A new page always loads its matching files, and files that did not change stay cached.
+- If the 3D view still cannot start, the page says "The villa could not start" with the reason and a **Reload** button, instead of "Loading…" for ever. After 90 s it offers Reload too.
+
+**Checked:** `node test/e2e/loading.mjs`: normal start loads 59 modules, all with their version, and "Loading…" goes away; with one module made to fail, the message and Reload button appear (on a phone-sized screen). `npm test`: 76 / 76.

@@ -32,7 +32,7 @@ import * as sfx from './sfx.js';
 
 const $ = (id) => document.getElementById(id);
 // Shown on the welcome card, so a stale browser cache is easy to spot after an update.
-export const BUILD = '2026-12-11 · Phases F-N smart villa';
+export const BUILD = '2026-12-12 · Phases F-N + loading fix';
 $('build').textContent = 'Version ' + BUILD;
 const lv = L.levelY;
 const isTouch = matchMedia('(pointer: coarse)').matches;
