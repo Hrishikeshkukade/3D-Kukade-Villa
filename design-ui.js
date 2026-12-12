@@ -10,6 +10,7 @@ import { createFurnitureUI } from './design-furn-ui.js';
 import { createLightingUI } from './design-light-ui.js';
 import { createLooksAndList } from './design-shop-ui.js';
 import { buildReport } from './design-report.js';
+import { createFamilyUI } from './design-family-ui.js';
 
 const FLOOR_NAMES = { 1: '1st floor', 2: '2nd floor', 3: '3rd floor' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -30,6 +31,7 @@ export function createDesignMode(THREE, deps) {
   // false ceilings take the room's ceiling paint (other finishes would stretch on the boxes)
   const ceilingPaint = (fl, room) => { const f = finishById(S.getFinish(design, fl, room, 'ceiling'), design.custom); return f && (f.kind === 'paint' || (f.kind === 'custom' && f.base === 'paint')) ? skins.material(f) : null; };
   const shop = createLooksAndList({ $, deps, getDesign: () => design, commit: (n, m) => commit(n, m), ui, rooms: skins.rooms, floors, confirmInline: (b, t) => confirmInline(b, t) });
+  const family = createFamilyUI({ $, deps, getDesign: () => design, commit: (n, m) => commit(n, m), confirmInline: (b, t) => confirmInline(b, t) });
   const light = createLightingUI(THREE, { $, deps, floors, getDesign: () => design, commit: (n, m) => commit(n, m), ui, rooms: skins.rooms, finishMaterial: ceilingPaint });
 
   // ---------- applying the design to the 3D skins ----------
@@ -311,5 +313,5 @@ export function createDesignMode(THREE, deps) {
   }
   function close() { ui.open = false; furn.deselect(); $('designPanel').classList.add('hidden'); skins.highlight(null); deps.onClose?.(); }
 
-  return { open, close, tap, pointerDown, pointerMove: (ndc, cam) => furn.pointerMove(ndc, cam), pointerUp: () => furn.pointerUp(), dragging: () => !!furn.fu.drag, furn, light, shop, setMode, isOpen: () => ui.open, get design() { return design; }, skins, ui, render };
+  return { open, close, tap, pointerDown, pointerMove: (ndc, cam) => furn.pointerMove(ndc, cam), pointerUp: () => furn.pointerUp(), dragging: () => !!furn.fu.drag, furn, light, shop, family, setMode, isOpen: () => ui.open, get design() { return design; }, skins, ui, render };
 }

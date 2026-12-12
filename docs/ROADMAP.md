@@ -59,6 +59,6 @@ The family plans the interiors on this site instead of hiring an interior design
 | 3. Furniture | Catalogue at real sizes, snap to walls, door and walkway warnings | Done (design mode 2) |
 | 4. Kitchen and bathrooms | Modular kitchen and bathroom fittings by rule | Done (design mode 2) |
 | 5. Ceilings and lighting | Beams from the structural drawing, false ceilings, lights with lux check, day/night preview | Done (design mode 2) |
-| 6. Save and compare looks | Several looks side by side, family voting (Firebase) | Looks done (design mode 2); sharing and voting next |
+| 6. Save and compare looks | Several looks side by side, family voting (Firebase) | Done (looks: design mode 2; sharing and voting: design mode 3) |
 | 7. Shopping list and budget | Quantities with wastage, prices | Done (design mode 2) |
-| 8. Share | PDF per room, family link | PDF done (design mode 2); family link next |
+| 8. Share | PDF per room, family link | Done (PDF: design mode 2; family link: design mode 3, see docs/FAMILY_SHARING.md) |

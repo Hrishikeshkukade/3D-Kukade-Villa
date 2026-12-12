@@ -12,3 +12,5 @@ renders/**/*.png
 __pycache__/
 .env
 blender/kukade_residency.blend
+firestore-debug.log
+*-debug.log

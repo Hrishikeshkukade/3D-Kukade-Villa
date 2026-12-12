@@ -571,3 +571,27 @@ Screenshots: [`docs/screenshots/design2`](docs/screenshots/design2).
 4. **Ceiling & lights:** pick the devghar and tap Flat. It starts at 2.65 m because of the beam. Pick a bedroom, tap Band + cove light, then **Suggest lights** and **Night**.
 5. **Looks:** tap **＋ New look**, change the living room floor, then tap **⇄** a few times.
 6. **Shopping list:** type a price for one paint and check the total. Then try **Print / save as PDF**.
+
+## Design mode 3: family sharing and voting (2026-12-12)
+
+Google sign-in, one shared family design (`homes/kukade` in Firestore, project kukade-villa), votes per look, comments, and a history of every share. Only Google accounts listed in the Firestore rules can read or write; the list lives only in the Firebase console, never in this public repo (`firestore.rules` holds placeholders).
+
+| Check | Result |
+|---|---|
+| Unit tests (`npm test`, includes `test/family.spec.mjs`) | 123 / 123 pass |
+| Security rules on the Firebase emulator (`test/firebase/rules.check.mjs`) | 16 / 16 pass: family reads and writes; strangers and signed-out users refused; nobody can vote as someone else; history can't be edited or deleted; oversized or back-dated designs refused |
+| Family browser test on the emulator (`test/e2e/family.mjs`) | 19 / 19 pass (plus rules load) |
+
+Family browser test, in order: Family section offers Google sign-in; Mom signs in; nothing shared yet; Mom shares with a note; both looks up for a vote; Mom votes; Mom comments; sign out; Dad sees the design marked new; sharing first warns that Mom shared a newer design; Dad opens it (both looks, teak floor); Dad votes, one vote each; tapping again takes the vote back; leader shown; an account not on the list is refused with a plain message; no page errors; phone: design and votes show, section fits the width, no page errors.
+
+Bug found and fixed while testing: live updates redrew the vote buttons several times a second, so a tap could land on a button that had just been replaced, and a comment being typed was wiped. The panel now only redraws when something changed and keeps typed comments.
+
+Screenshots: `docs/screenshots/design3/`.
+
+### Phone checks for you (after pasting the rules)
+
+1. Open the site, 🎨 Design, open **Family**, tap **Sign in with Google**. Your name shows.
+2. Tap **Share with family** with a short note. The card says "shared by" you.
+3. On another family member's phone: sign in, the design shows as new, tap **Open**, it loads with all looks.
+4. Each person taps 👍 on a look; counts update on both phones within a few seconds. Add a comment.
+5. Sign in with an account not on the list: it says it is not on the family list.

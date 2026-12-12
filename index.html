@@ -6,7 +6,7 @@
   <title>Kukade Residency</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Cormorant+Garamond:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=ca6b085550" />
+  <link rel="stylesheet" href="style.css?v=211e4bcf5e" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -14,7 +14,7 @@
       "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
       "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.8/build/index.module.js",
       "three-gpu-pathtracer": "https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.23/build/index.module.js",
-      "./app.js": "./app.js?v=08cff1e667",
+      "./app.js": "./app.js?v=0b159530b8",
       "./areas.js": "./areas.js?v=e17e75d68e",
       "./audio.js": "./audio.js?v=c4eaefeba0",
       "./bell.js": "./bell.js?v=cdd17994be",
@@ -30,6 +30,9 @@
       "./design-catalog.js": "./design-catalog.js?v=609b3b29c8",
       "./design-ceiling-3d.js": "./design-ceiling-3d.js?v=c4dc096b9d",
       "./design-ceiling.js": "./design-ceiling.js?v=b834b7166a",
+      "./design-cloud.js": "./design-cloud.js?v=0a133bf6a1",
+      "./design-family-ui.js": "./design-family-ui.js?v=ca755f96ae",
+      "./design-family.js": "./design-family.js?v=42b0bbb7e4",
       "./design-furn-ui.js": "./design-furn-ui.js?v=18b636033e",
       "./design-furniture.js": "./design-furniture.js?v=d4a1e99e31",
       "./design-kitchen.js": "./design-kitchen.js?v=dd099c8d07",
@@ -42,7 +45,7 @@
       "./design-shop.js": "./design-shop.js?v=3a9a55ef63",
       "./design-skins.js": "./design-skins.js?v=64a8bf66c3",
       "./design-state.js": "./design-state.js?v=fb011ab3d0",
-      "./design-ui.js": "./design-ui.js?v=17ea4c3125",
+      "./design-ui.js": "./design-ui.js?v=ca5146201d",
       "./door-heights.js": "./door-heights.js?v=f43d2d1e6d",
       "./doormat.js": "./doormat.js?v=e92979775f",
       "./doors.js": "./doors.js?v=7e25fcb9b6",
@@ -53,6 +56,7 @@
       "./extras.js": "./extras.js?v=b0f8449e5c",
       "./family.js": "./family.js?v=ca9e68524c",
       "./finishes.js": "./finishes.js?v=f6a16519b9",
+      "./firebase-config.js": "./firebase-config.js?v=f15703b8bc",
       "./foliage.js": "./foliage.js?v=8e50315edd",
       "./footpath.js": "./footpath.js?v=3e1bfc5ec4",
       "./furniture.js": "./furniture.js?v=9b933c691e",
@@ -240,6 +244,18 @@
         <div id="dLookRenameRow" class="d-row hidden"><input id="dLookName" maxlength="40" aria-label="Name of this look"><span class="d-tip">then tap Rename</span></div>
         <p id="dLookInfo" class="d-tip"></p>
       </div>
+      <details id="dFamily" class="d-more"><summary>Family: share and vote</summary>
+        <div id="dFamBody">
+          <p id="dFamUser" class="d-row"></p>
+          <p id="dFamErr" class="d-warn hidden"></p>
+          <p id="dFamShared" class="d-tip"></p>
+          <div id="dFamActions" class="hidden">
+            <div class="d-row"><input id="dFamNote" maxlength="200" placeholder="Note for the family (optional)" aria-label="Note for the family"></div>
+            <div class="d-row"><button id="dFamShare" class="btn sm" type="button">Share my design with the family</button><button id="dFamOpen" class="btn sm" type="button">Open the family design</button></div>
+          </div>
+          <div id="dFamVotes"></div>
+        </div>
+      </details>
       <div class="seg d-mode" id="dMode"><button data-m="finish" type="button" class="on">Finishes</button><button data-m="furn" type="button">Furniture</button><button data-m="light" type="button">Ceiling &amp; lights</button><button data-m="list" type="button">Shopping list</button></div>
       <div id="dShopSec" class="hidden">
         <div class="chips" id="dListScope"><button data-sc="all" type="button" class="on">Whole house</button><button data-sc="floor" type="button">This floor</button></div>
@@ -470,7 +486,7 @@
     })();
   </script>
 
-  <script type="module" src="app.js?v=08cff1e667"></script>
+  <script type="module" src="app.js?v=0b159530b8"></script>
 <div id="printRoot" aria-hidden="true"></div>
 </body>
 </html>
