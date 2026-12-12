@@ -1921,7 +1921,7 @@ addEventListener('resize', () => {
 });
 
 // ---------- design mode (interiors): paint, tiles, wood, stone, wallpaper on any surface ----------
-let designMode = null, designLoading = null;
+let designMode = null, designLoading = null, designEnsuring = null;
 state.sampleFurn = true;
 function setSampleFurniture(v) {
   state.sampleFurn = v;
@@ -1952,10 +1952,12 @@ function goToRoom(floor, r) {
   Object.assign(player, { x: spot[0], z: spot[1], feet: y, targetFeet: y, yaw, pitch: -0.05, vx: 0, vz: 0 });
   state.floor = floor; syncFloorChips(); applyFloorVisibility();
 }
-async function openDesign() {
-  if (photo) exitPhoto();
-  if (shotOn) exitShot();
-  if (!designMode) {
+// Builds design mode (panel closed). Also run at start when a design is saved, so your finishes
+// and furniture show when you walk round without opening the panel.
+async function ensureDesign() {
+  if (designMode) return true;
+  if (designEnsuring) return designEnsuring;
+  designEnsuring = (async () => {
     $('btnDesign').textContent = 'Loading…';
     try {
       designLoading = designLoading || import('./design-ui.js');
@@ -1970,9 +1972,16 @@ async function openDesign() {
         onSceneChanged: () => { if (designMode) Object.values(designMode.skins.byFloor).forEach((f) => collectLampMats(f.group)); renderer.shadowMap.needsUpdate = true; },
         onClose: () => { document.body.classList.remove('designing', 'dcollapsed'); $('btnDesign').classList.remove('on'); },
       });
-    } catch (e) { console.error('design mode failed', e); showToast('Design mode could not start. Reload the page.'); $('btnDesign').textContent = 'Design'; return; }
+    } catch (e) { console.error('design mode failed', e); showToast('Design mode could not start. Reload the page.'); $('btnDesign').textContent = 'Design'; return false; }
     $('btnDesign').textContent = 'Design';
-  }
+    return true;
+  })();
+  const ok = await designEnsuring; designEnsuring = null; return ok;
+}
+async function openDesign() {
+  if (photo) exitPhoto();
+  if (shotOn) exitShot();
+  if (!(await ensureDesign())) return;
   if (isTouch || innerWidth <= 760) showSettings(false);
   if (document.pointerLockElement) document.exitPointerLock();
   const fl = designFloorNow() || 1;
@@ -2059,6 +2068,9 @@ camera.position.set(-20, 9, 10); camera.lookAt(CENTER);
 renderer.shadowMap.needsUpdate = true;
 $('loading').classList.add('hidden');
 requestAnimationFrame(frame);
-Promise.all([loadFurniture(), extrasReady]).then(() => { const b = $('btnStart'); b.disabled = false; b.textContent = 'Start Exploring'; });
+Promise.all([loadFurniture(), extrasReady]).then(() => {
+  const b = $('btnStart'); b.disabled = false; b.textContent = 'Start Exploring';
+  try { if (localStorage.getItem('kukade-design-v1')) ensureDesign(); } catch { /* storage blocked */ }
+});
 // expose for debugging / automated checks
 window.__kukade = { design: () => designMode, openDesign, goToRoom, setSampleFurniture, extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, cornerSlide, nav, look, resetPlayer, keys, roomAt, updateWalk, elevator, doors, stepDayCycle, setTimeOfDay: (t) => { $('time').value = t; setTime(t); }, lights, openLights, assignPool, lampsOn: () => lampsOn, pool: () => POOL, family, openTalk, closeTalk, sayChoice, talking: () => talking, hold, LITE, gtao, showSettings, interact, focusTarget: () => focus, walkFloor, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders, interiors: () => interiors, familyTick, sfx, liftMirror, rain, setWeather, showTab, goToPerson, enterShot, exitShot, shotPreset, saveShot, shotOn: () => shotOn, renderRoomList, applySound, useItem, openInfo, closeInfo, standUp, infoItem: () => infoItem };

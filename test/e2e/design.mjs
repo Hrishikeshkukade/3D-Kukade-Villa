@@ -148,7 +148,12 @@ if (!phoneOnly) {
   // reload: the design is still there
   await page.reload();
   await page.waitForFunction(() => window.__kukade && !document.getElementById('btnStart').disabled, null, { timeout: 600000, polling: 1000 });
-  await press(page, '#btnStart'); await press(page, '#btnDesign');
+  await press(page, '#btnStart');
+  // a saved design is drawn without opening the Design panel
+  await page.waitForFunction(() => !!window.__kukade.design(), null, { timeout: 120000 }).catch(() => {});
+  const shown = await D(page, () => { const dm = window.__kukade.design(); return dm ? { open: dm.isOpen(), vis: dm.skins.all.filter((m) => m.visible).length } : null; });
+  check(shown && !shown.open && shown.vis >= 6, `saved finishes show after reloading, without opening Design (${shown?.vis} pieces)`);
+  await press(page, '#btnDesign');
   await page.waitForFunction(() => window.__kukade.design()?.isOpen(), null, { timeout: 60000 });
   check(await finishOf(page, 1, 'bed2', 'floor') === 'wood-walnut' && await finishOf(page, 1, 'living', 'floor') === 'tile-statuario-800x1600', 'design is still there after reloading the page');
   check(/Saved in this browser/.test(await page.textContent('#dSaved')), 'panel says the design is saved in this browser');

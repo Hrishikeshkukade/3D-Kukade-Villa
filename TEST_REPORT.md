@@ -495,7 +495,7 @@ The first part of the interior design tool. Tap **🎨 Design** in the top bar.
 | Warnings | Glossy floor tiles in a bathroom (slippery), wood or wallpaper in a bathroom, wood on a balcony or kitchen floor, a finish on the wrong surface. |
 | Sample furniture | Can be hidden to see the bare room. |
 | Copy a floor | Copies a finished flat to another floor (asks to tap twice). |
-| Save | Saved in this browser automatically. Export downloads a design file; Import loads one (a wrong file is refused and the design is kept). Shared saves and family voting come with Firebase in a later step. |
+| Save | Saved in this browser automatically, and drawn as soon as the villa loads (you do not have to open Design to see it). Export downloads a design file; Import loads one (a wrong file is refused and the design is kept). Shared saves and family voting come with Firebase in a later step. |
 | Phone | The panel is a bottom sheet with a ▾ button to shrink it so you can walk. |
 
 ### Files
@@ -507,7 +507,7 @@ New: `design-rooms.js`, `design-catalog.js`, `design-state.js`, `design-skins.js
 | Check | Result |
 |---|---|
 | Unit tests (`npm test`) | 88 / 88 pass (12 new: room surfaces, wall areas net of openings, drawing notes, design file save/load/validation, catalogue, warnings) |
-| Browser checks (`node test/e2e/design.mjs`, laptop size and phone size) | 31 / 31 pass (25 laptop: open, Go there, sizes, tap floor and wall, tiles and paint, warnings, undo, own finish, copy floor, site measurement, export, import, wrong file refused, kept after reload, no page errors; 6 phone: bottom sheet, walking stick hidden, swatch, tap a wall, ▾ shrink, no page errors). Found and fixed while testing: the "Tap · Lie down" prompt covered the panel on a phone, now hidden while the panel is open. |
+| Browser checks (`node test/e2e/design.mjs`, laptop size and phone size) | 32 / 32 pass (26 laptop: open, Go there, sizes, tap floor and wall, tiles and paint, warnings, undo, own finish, copy floor, site measurement, export, import, wrong file refused, kept after reload, saved finishes drawn after a reload without opening Design, no page errors; 6 phone: bottom sheet, walking stick hidden, swatch, tap a wall, ▾ shrink, no page errors). Found and fixed while testing: the "Tap · Lie down" prompt covered the panel on a phone, now hidden while the panel is open. |
 | Drawing check (`tools/verify_walls.py`) | All walls within 25 mm of the drawn lines (mean 4.3 to 5.5 mm) |
 
 Screenshots: [`docs/screenshots/design1`](docs/screenshots/design1).

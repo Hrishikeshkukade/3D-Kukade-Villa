@@ -21,6 +21,7 @@ OK   room size table lists 19 rooms
 OK   Export downloads the design file
 OK   Import loads a design file
 OK   a wrong file is refused and the design is kept
+OK   saved finishes show after reloading, without opening Design (38 pieces)
 OK   design is still there after reloading the page
 OK   panel says the design is saved in this browser
 OK   no page errors (0) 
