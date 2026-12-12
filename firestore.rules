@@ -1,0 +1,39 @@
+rules_version = '2';
+// Security rules for the family design (paste into Firebase console → Firestore Database → Rules).
+// Replace the example addresses with the family's Google accounts. Only these accounts can read or
+// change the family design, see the history, or vote. Everyone else is refused.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function family() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+          'family.member1@gmail.com',
+          'family.member2@gmail.com'
+        ];
+    }
+    function goodDesign() {
+      return request.resource.data.design is string
+        && request.resource.data.design.size() < 900000
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time;
+    }
+    match /homes/kukade {
+      allow read: if family();
+      allow write: if family() && goodDesign();
+      // every design ever shared: can be added, never changed or deleted
+      match /history/{id} {
+        allow read: if family();
+        allow create: if family() && goodDesign();
+      }
+      // one vote document per person, written only by that person
+      match /votes/{uid} {
+        allow read: if family();
+        allow write: if family() && request.auth.uid == uid;
+      }
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

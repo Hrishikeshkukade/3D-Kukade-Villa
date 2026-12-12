@@ -391,3 +391,10 @@ body.shotmode #joy, body.shotmode #touchCtl, body.shotmode #talkPanel, body.shot
   #printRoot .r-list { break-before: page; }
   #printRoot .r-list tr { break-inside: avoid; }
 }
+/* design: family sharing and voting */
+#dFamNote { flex: 1; min-width: 0; }
+.d-vote { border-bottom: 1px solid var(--line); padding: 6px 0; display: grid; gap: 3px; }
+.d-vote .d-row b { flex: 1; }
+.d-vote small { font-size: 11.5px; opacity: 0.85; }
+.d-vote input { flex: 1; min-width: 0; }
+.d-vote .btn.on { background: var(--ink, #1f1d1a); color: #fff; }
