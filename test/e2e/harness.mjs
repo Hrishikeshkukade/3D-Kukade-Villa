@@ -24,7 +24,9 @@ export async function openApp({ width = 1280, height = 720, startWalk = true, mo
   const page = await browser.newPage(mobile ? { viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: scale } : { viewport: { width, height } });
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource: net::ERR_FAILED/.test(m.text())) errors.push('console: ' + m.text()); });
+  // A failed request is an error unless it is a web font (blocked on purpose below) or a downloaded blob.
+  page.on('requestfailed', (r) => { if (!/fonts\.(googleapis|gstatic)\.com|^blob:/.test(r.url())) errors.push('request failed: ' + r.url()); });
   await page.route('https://cdn.jsdelivr.net/**', (route) => {
     const u = new URL(route.request().url()).pathname.replace(/^\/npm\//, '');
     const m = u.match(/^(@?[^@/]+(?:\/[^@/]+)?)@[^/]+\/(.*)$/);
@@ -39,7 +41,7 @@ export async function openApp({ width = 1280, height = 720, startWalk = true, mo
   await page.waitForFunction(() => window.__kukade && !document.getElementById('btnStart').disabled, null, { timeout: 600000, polling: 1000 });
   await page.evaluate(() => window.__kukade.extrasReady);
   if (!familyLife) await page.evaluate(() => window.__kukade.family.setApproach?.(false));
-  if (startWalk) await (mobile ? page.tap('#btnStart') : page.click('#btnStart'));
+  if (startWalk) await (mobile ? page.tap('#btnStart', { timeout: 180000 }) : page.click('#btnStart', { timeout: 180000 }));
   await page.waitForTimeout(500);
   const close = async () => { await browser.close(); srv.close(); };
   return { page, errors, close, port };

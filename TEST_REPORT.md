@@ -476,3 +476,48 @@ Pictures: doors, lights, TV, fridge, wardrobe, curtains, lamp, sitting and lying
 - If the 3D view still cannot start, the page says "The villa could not start" with the reason and a **Reload** button, instead of "Loading…" for ever. After 90 s it offers Reload too.
 
 **Checked:** `node test/e2e/loading.mjs`: normal start loads 59 modules, all with their version, and "Loading…" goes away; with one module made to fail, the message and Reload button appear (on a phone-sized screen). `npm test`: 76 / 76.
+
+---
+
+## Design mode 1: finishes and room sizes (2026-12-12)
+
+The first part of the interior design tool. Tap **🎨 Design** in the top bar.
+
+### Implemented
+
+| Item | What it does |
+|---|---|
+| Room sizes you can trust | Every wall was checked against the architect's floor plans (mean error 4 to 6 mm, see [`docs/MEASUREMENTS.md`](docs/MEASUREMENTS.md)). Each room shows its size in metres and feet, its floor area, ceiling height and wall areas net of doors and windows. Three rooms where the drawing's label and the drawn walls disagree (devghar, bedroom 2 toilet, entrance lobby) are marked ⚠ check on site. |
+| Site measurements | Type a size measured on site for any room. The app shows the difference from the drawing, and the room is marked "measured on site" instead of "from the architect's drawing". |
+| Finishes | Paint (about 95 Asian Paints shades with their codes; the screen colour is approximate, check a shade card), floor and wall tiles in the sizes sold in India, wooden floors (planks, herringbone, fluted panels), stone (marble and granite) and wallpaper. Tiles and planks are drawn at their real size, so an 800 × 1600 tile looks like one. |
+| My finishes | Add a finish from a shop with brand, code, size and colour. |
+| Picking a surface | Tap a floor, ceiling or wall in the 3D view, or use the chips in the panel. "All walls" paints a room in one go. |
+| Warnings | Glossy floor tiles in a bathroom (slippery), wood or wallpaper in a bathroom, wood on a balcony or kitchen floor, a finish on the wrong surface. |
+| Sample furniture | Can be hidden to see the bare room. |
+| Copy a floor | Copies a finished flat to another floor (asks to tap twice). |
+| Save | Saved in this browser automatically. Export downloads a design file; Import loads one (a wrong file is refused and the design is kept). Shared saves and family voting come with Firebase in a later step. |
+| Phone | The panel is a bottom sheet with a ▾ button to shrink it so you can walk. |
+
+### Files
+
+New: `design-rooms.js`, `design-catalog.js`, `design-state.js`, `design-skins.js`, `design-ui.js`, `docs/MEASUREMENTS.md`, `tools/verify_walls.py`, `test/design.spec.mjs`, `test/e2e/design.mjs`. Changed: `app.js`, `index.html`, `style.css`, `test/e2e/harness.mjs` (longer start timeout; blocked web fonts are no longer counted as page errors).
+
+### Results
+
+| Check | Result |
+|---|---|
+| Unit tests (`npm test`) | 88 / 88 pass (12 new: room surfaces, wall areas net of openings, drawing notes, design file save/load/validation, catalogue, warnings) |
+| Browser checks (`node test/e2e/design.mjs`, laptop size and phone size) | 31 / 31 pass (25 laptop: open, Go there, sizes, tap floor and wall, tiles and paint, warnings, undo, own finish, copy floor, site measurement, export, import, wrong file refused, kept after reload, no page errors; 6 phone: bottom sheet, walking stick hidden, swatch, tap a wall, ▾ shrink, no page errors). Found and fixed while testing: the "Tap · Lie down" prompt covered the panel on a phone, now hidden while the panel is open. |
+| Drawing check (`tools/verify_walls.py`) | All walls within 25 mm of the drawn lines (mean 4.3 to 5.5 mm) |
+
+Screenshots: [`docs/screenshots/design1`](docs/screenshots/design1).
+
+### Please check on your phone
+
+1. Open the site and check the version line says "Design mode 1". Tap **🎨 Design**.
+2. Pick Living Room, tap **Go there**. Tap the floor in the 3D view and choose a tile. The tiles should look the real size.
+3. Tap a wall, search a paint code (for example L104) and tap **All walls**.
+4. Pick Bedroom 2 toilet: it should say ⚠ check on site. Try a glossy floor tile and read the warning.
+5. Tap **▾** to shrink the panel, walk around, then tap it again.
+6. Close the site, open it again: your finishes should still be there.
+7. Tap **Export**, and open the file on your laptop with **Import**.

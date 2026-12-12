@@ -32,7 +32,7 @@ import * as sfx from './sfx.js';
 
 const $ = (id) => document.getElementById(id);
 // Shown on the welcome card, so a stale browser cache is easy to spot after an update.
-export const BUILD = '2026-12-12 · Phases F-N + loading fix';
+export const BUILD = '2026-12-12 · Design mode 1: finishes and room sizes';
 $('build').textContent = 'Version ' + BUILD;
 const lv = L.levelY;
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -211,6 +211,7 @@ async function loadFurniture() {
   collectLampMats(scene);
   allColliders = [...house.colliders, ...elevator.colliders, ...family.colliders, ...FURN.colliders, ...siteColliders];
   allLamps = [...house.lamps, ...FURN.lamps];
+  if (state.sampleFurn === false) setSampleFurniture(false);
   setTime(state.time); renderer.shadowMap.needsUpdate = true;
 }
 let allColliders = [...house.colliders, ...elevator.colliders, ...family.colliders, ...siteColliders];
@@ -476,7 +477,7 @@ function findFocus() {
   if (sw) cands.push({ c: aim(sw.x, sw.z), t: { label: `Control lights (${sw.room})`, action: () => openLights(sw.level, sw.room), quiet: true, sw } });
   const door = doors.nearest(player.x, player.z, player.feet, player.yaw);
   if (door) cands.push({ c: aim(door.x, door.z), t: { label: `${door.open ? 'Close' : 'Open'} the ${door.name}`, action: () => useDoor(door), door, quiet: true } });
-  const it = interiors && !player.pose && interiors.nearest(player.x, player.z, player.feet, player.yaw);
+  const it = interiors && !player.pose && state.sampleFurn !== false && interiors.nearest(player.x, player.z, player.feet, player.yaw);
   if (it) { const a = interiors.actions(it)[0]; cands.push({ c: aim(it.cx, it.cz) - 0.05, t: { label: a ? `${a.label} · ${it.h.name}` : `Look at the ${it.h.name}`, action: () => useItem(it, a && a.id), item: it, quiet: true } }); }
   cands.sort((p, q) => q.c - p.c);
   return cands.length ? cands[0].t : null;
@@ -636,7 +637,7 @@ document.querySelectorAll('#liftPanel button').forEach((b) => (b.onclick = () =>
 // mouse look (pointer lock, fallback drag)
 let dragging = false, lastX = 0, lastY = 0;
 const look = (dx, dy, s = 0.0024) => { s *= nav.sensitivity; player.yaw -= dx * s; player.pitch = Math.max(-1.3, Math.min(1.3, player.pitch - dy * s)); };
-renderer.domElement.addEventListener('click', () => { if (state.view === 'walk' && !state.tour && !isTouch && state.started) renderer.domElement.requestPointerLock?.(); });
+renderer.domElement.addEventListener('click', () => { if (state.view === 'walk' && !state.tour && !isTouch && state.started && !(designMode && designMode.isOpen())) renderer.domElement.requestPointerLock?.(); });
 document.addEventListener('mousemove', (e) => {
   if (state.view !== 'walk' || state.tour) return;
   if (document.pointerLockElement === renderer.domElement) look(e.movementX, e.movementY);
@@ -1919,6 +1920,82 @@ addEventListener('resize', () => {
   if (photo && photo.ready && !photo.saving) { photo.dirty = true; photo.still = 0; }
 });
 
+// ---------- design mode (interiors): paint, tiles, wood, stone, wallpaper on any surface ----------
+let designMode = null, designLoading = null;
+state.sampleFurn = true;
+function setSampleFurniture(v) {
+  state.sampleFurn = v;
+  for (const g of FURN.groups) if (g.position.y > 2) g.visible = v;
+  for (const c of FURN.colliders) if (c.y0 > 2) c.off = !v;
+  cullKey = ''; renderer.shadowMap.needsUpdate = true;
+}
+function designFloorNow() {
+  if (state.view === 'walk') { const k = playerLevel(); return k >= 1 && k <= 3 ? k : null; }
+  return typeof state.floor === 'number' && state.floor >= 1 && state.floor <= 3 ? state.floor : null;
+}
+// Stand in a room: the free spot nearest its middle, facing across the room's longer side.
+function goToRoom(floor, r) {
+  if (state.tour) exitTour();
+  if (state.view !== 'walk') setView('walk');
+  standUp();
+  const y = lv(floor), cx = (r.x[0] + r.x[1]) / 2, cz = (r.z[0] + r.z[1]) / 2;
+  let spot = null;
+  for (let ring = 0; ring < 8 && !spot; ring++) for (let a = 0; a < 8 && !spot; a++) {
+    const t = (a / 8) * Math.PI * 2, d = ring * 0.25, x = cx + Math.cos(t) * d, z = cz + Math.sin(t) * d;
+    if (x < r.x[0] + 0.25 || x > r.x[1] - 0.25 || z < r.z[0] + 0.25 || z > r.z[1] - 0.25) continue;
+    if (!blocked(x, z, y) && Math.abs((groundHeight(x, z, y) ?? -9) - y) < 0.06) spot = [x, z];
+  }
+  if (!spot) spot = [cx, cz];
+  // look toward the farther wall
+  const wide = r.x[1] - r.x[0] > r.z[1] - r.z[0];
+  const yaw = wide ? (spot[0] < cx ? -Math.PI / 2 : Math.PI / 2) : (spot[1] < cz ? Math.PI : 0);
+  Object.assign(player, { x: spot[0], z: spot[1], feet: y, targetFeet: y, yaw, pitch: -0.05, vx: 0, vz: 0 });
+  state.floor = floor; syncFloorChips(); applyFloorVisibility();
+}
+async function openDesign() {
+  if (photo) exitPhoto();
+  if (shotOn) exitShot();
+  if (!designMode) {
+    $('btnDesign').textContent = 'Loading…';
+    try {
+      designLoading = designLoading || import('./design-ui.js');
+      const { createDesignMode } = await designLoading;
+      designMode = createDesignMode(THREE, {
+        levelY: lv, levelGroups: house.levels, toast: showToast, goToRoom,
+        showFloor: (n) => {
+          if (state.view === 'walk') { const r = designMode.skins.rooms.find((x) => x.id === designMode.ui.room); goToRoom(n, r); return; }
+          state.floor = n; syncFloorChips(); if (state.view === 'doll') setDollCam(); if (state.view === 'plan') setPlanCam(); applyFloorVisibility();
+        },
+        setSampleFurniture, sampleFurniture: () => state.sampleFurn,
+        onSceneChanged: () => { if (designMode) Object.values(designMode.skins.byFloor).forEach((f) => collectLampMats(f.group)); renderer.shadowMap.needsUpdate = true; },
+        onClose: () => { document.body.classList.remove('designing', 'dcollapsed'); $('btnDesign').classList.remove('on'); },
+      });
+    } catch (e) { console.error('design mode failed', e); showToast('Design mode could not start. Reload the page.'); $('btnDesign').textContent = 'Design'; return; }
+    $('btnDesign').textContent = 'Design';
+  }
+  if (isTouch || innerWidth <= 760) showSettings(false);
+  if (document.pointerLockElement) document.exitPointerLock();
+  const fl = designFloorNow() || 1;
+  if (state.view !== 'walk' && state.floor !== fl) { state.floor = fl; syncFloorChips(); applyFloorVisibility(); }
+  designMode.open({ floor: fl, room: state.view === 'walk' ? roomAt(player.x, player.z, player.feet) : null });
+  document.body.classList.add('designing'); $('btnDesign').classList.add('on');
+}
+$('btnDesign').onclick = () => (designMode && designMode.isOpen() ? designMode.close() : openDesign());
+new MutationObserver(() => document.body.classList.toggle('dcollapsed', $('designPanel').classList.contains('collapsed'))).observe($('designPanel'), { attributes: true, attributeFilter: ['class'] });
+// A short tap (not a drag to look around) on the 3D view picks the surface under it.
+let tapStart = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { tapStart = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!designMode || !designMode.isOpen() || !tapStart || state.tour) return;
+  const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y), long = performance.now() - tapStart.t;
+  tapStart = null;
+  if (moved > 8 || long > 600) return;
+  const locked = document.pointerLockElement === renderer.domElement;
+  const ndc = locked ? new THREE.Vector2(0, 0) : new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  const fl = designFloorNow();
+  if (fl && !designMode.tap(ndc, activeCam, fl)) showToast('Tap a floor, wall or ceiling inside a flat');
+});
+
 // ---------- loop ----------
 const clock = new THREE.Clock();
 let welcomeA = 0;
@@ -1969,7 +2046,7 @@ function cullSmallThings() {
   // door leaves and curtain stacks are separate meshes (they move): other floors' are hidden too
   for (const d of doors.doors) for (const l of d.leaves) l.pivot.visible = !walk || d.level === k || d.level === 0;
   if (interiors) for (const it of interiors.items) if (it.stacks) for (const st of it.stacks) st.visible = !walk || it.level === k;
-  house.levels.forEach((g, n) => { const o = g.getObjectByName(`interiors-${n}`); if (o) o.visible = !walk || n === k; });
+  house.levels.forEach((g, n) => { const o = g.getObjectByName(`interiors-${n}`); if (o) o.visible = (!walk || n === k) && state.sampleFurn !== false; });
 }
 function familyTick(dt, firstPerson = state.view === 'walk' || !!state.tour) {
   family.update(dt, { viewer: camera.position, mode: firstPerson ? 'walk' : 'overview', floor: levelOf(camera.position.y - (player.pose && !state.tour ? 1.1 : 1.6)), showSelf: state.started && !firstPerson,
@@ -1984,4 +2061,4 @@ $('loading').classList.add('hidden');
 requestAnimationFrame(frame);
 Promise.all([loadFurniture(), extrasReady]).then(() => { const b = $('btnStart'); b.disabled = false; b.textContent = 'Start Exploring'; });
 // expose for debugging / automated checks
-window.__kukade = { extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, cornerSlide, nav, look, resetPlayer, keys, roomAt, updateWalk, elevator, doors, stepDayCycle, setTimeOfDay: (t) => { $('time').value = t; setTime(t); }, lights, openLights, assignPool, lampsOn: () => lampsOn, pool: () => POOL, family, openTalk, closeTalk, sayChoice, talking: () => talking, hold, LITE, gtao, showSettings, interact, focusTarget: () => focus, walkFloor, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders, interiors: () => interiors, familyTick, sfx, liftMirror, rain, setWeather, showTab, goToPerson, enterShot, exitShot, shotPreset, saveShot, shotOn: () => shotOn, renderRoomList, applySound, useItem, openInfo, closeInfo, standUp, infoItem: () => infoItem };
+window.__kukade = { design: () => designMode, openDesign, goToRoom, setSampleFurniture, extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, cornerSlide, nav, look, resetPlayer, keys, roomAt, updateWalk, elevator, doors, stepDayCycle, setTimeOfDay: (t) => { $('time').value = t; setTime(t); }, lights, openLights, assignPool, lampsOn: () => lampsOn, pool: () => POOL, family, openTalk, closeTalk, sayChoice, talking: () => talking, hold, LITE, gtao, showSettings, interact, focusTarget: () => focus, walkFloor, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders, interiors: () => interiors, familyTick, sfx, liftMirror, rain, setWeather, showTab, goToPerson, enterShot, exitShot, shotPreset, saveShot, shotOn: () => shotOn, renderRoomList, applySound, useItem, openInfo, closeInfo, standUp, infoItem: () => infoItem };
