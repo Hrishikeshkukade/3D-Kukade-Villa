@@ -36,6 +36,8 @@ All geometry is in `layout.js` (metres). It was extracted from the vector data o
 - **Styles**: Modern Minimalist, Scandinavian, Warm Luxury, Japandi.
 - **Camera button** (top bar): experimental path-traced Photo mode with a "Save 4K image" button. Lighting works, but some materials get the wrong colour or texture, and the 4K save has not been tested.
 
+- **🎨 Design** (top bar): plan the interiors. Finishes (paint with shade codes, tiles, wood, stone, wallpaper at real size), furniture at real sizes with problem checks, a kitchen planner and bathroom fit-out, false ceilings, lights and fans with a light-level check and night preview, several looks to compare, a shopping list with your own prices, and a printable report (save as PDF). Saved in the browser, with export and import. How far the sizes can be trusted: [`docs/MEASUREMENTS.md`](docs/MEASUREMENTS.md).
+
 ## Files
 `layout.js` geometry · `house.js` architecture, collision, walk heights and door leaves · `furniture.js` interiors, themes and usable-piece hotspots · `mats.js` procedural textures · `app.js` lighting, views, walking, tour, weather, Photo and screenshot modes, UI.
 Smart villa modules: `elevator.js` + `elevator-logic.js` (lift), `doors.js` (hinged doors), `lights.js` (room switches), `interiors.js` (TV, fridge, wardrobes, curtains, lamps, sit and lie), `family.js` (family members, conversations, walking up to you), `sfx.js` (synthesised sounds), `audio.js` (ambience), `nav-settings.js` (saved settings).

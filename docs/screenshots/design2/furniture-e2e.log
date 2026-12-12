@@ -1,0 +1,37 @@
+version: Version 2026-12-12 · Design mode 2: furniture, kitchen, bath, ceilings, lights, looks, shopping list
+OK   Furniture tab shows the catalogue
+OK   king bed added inside the master bedroom at (8.63, 11.67) turn 0
+OK   the bed was put in a free spot: ✓ Fits: clear of walls, doors and other pieces.
+OK   adding your own furniture hides the sample furniture
+OK   sliding wardrobe placed with no problems: ✓ Fits: clear of walls, doors and other pieces.
+OK   distance to the -x wall typed as 45 cm, now 45 cm
+OK   nudge moves the piece by exactly 1 cm
+OK   Turn rotates by 90°
+OK   2.7 m wardrobe: ⚠ Top at 2.70 m: under a 600 mm beam the height is only about 2.65 m. Check the beam positions.
+OK   dragging in plan view moved the bed from (8.63, 11.67) to (7.15, 11.00)
+OK   bed dragged toward the door shows a problem: ⛔ Goes into a wall. | ⛔ Overlaps the Wardrobe, sliding. | ⛔ Overlaps the Bedside table. | ⛔ Blocks the Door D1 from opening. | ⚠ Needs 600 mm free in front, but a wall is in the way. | ⚠ Needs 600 mm free in front, but the Wardrobe, sliding is in the way.
+OK   Undo puts the bed back
+OK   you cannot walk through your own bed
+OK   5 pieces in the living and dining room (sofa3, coffee, tvunit, rug, dining6)
+     summary: 8 pieces on this floor, 1 with a problem.
+OK   kitchen: "Plan the kitchen for me" shows in the kitchen
+     kitchen walls offered: [["-x",true],["+x",false],["-z",true],["+z",true]]
+OK   kitchen planned: kbase, khob, kbase, kwall, kwall, chimney, kbase, ksink, kbase, fridge, kbase, kbase, kbase, kwall, kwall, kwall
+OK   kitchen pieces have no problems ()
+     notes: Counter: 6.75 m along 3 runs.
+OK   planning again replaces the kitchen instead of adding a second one
+OK   bathroom: "Fit out this bathroom" shows in the master toilet
+OK   bathroom fitted: shower, wc, vanity, mirror, geyser
+OK   bathroom fittings have no problems ()
+OK   bathroom walls: tiles to 2100 mm, paint above ([{"h":2100,"low":"tile-bath-wall-marble-300x600"},"ap-l161"])
+OK   Duplicate adds a copy
+OK   Delete removes it
+OK   furniture saved in this browser (29 pieces)
+OK   no page errors (0) 
+OK   phone: queen bed added to bedroom 2
+     bed on screen at y 562, panel top at 787
+OK   phone: dragging the bed with a finger moved it 21 cm
+OK   phone: the view did not turn while dragging
+OK   phone: no page errors (0) 
+
+all passed

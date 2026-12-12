@@ -6,7 +6,7 @@
   <title>Kukade Residency</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Cormorant+Garamond:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=af5012cf4e" />
+  <link rel="stylesheet" href="style.css?v=ca6b085550" />
   <script type="importmap">
     { "imports": {
       "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -14,7 +14,7 @@
       "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
       "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.8/build/index.module.js",
       "three-gpu-pathtracer": "https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.23/build/index.module.js",
-      "./app.js": "./app.js?v=ca57df93d1",
+      "./app.js": "./app.js?v=08cff1e667",
       "./areas.js": "./areas.js?v=e17e75d68e",
       "./audio.js": "./audio.js?v=c4eaefeba0",
       "./bell.js": "./bell.js?v=cdd17994be",
@@ -27,6 +27,22 @@
       "./columns.js": "./columns.js?v=1ae5d90889",
       "./conduit.js": "./conduit.js?v=bc51346b80",
       "./daylight.js": "./daylight.js?v=67c2d647d7",
+      "./design-catalog.js": "./design-catalog.js?v=609b3b29c8",
+      "./design-ceiling-3d.js": "./design-ceiling-3d.js?v=c4dc096b9d",
+      "./design-ceiling.js": "./design-ceiling.js?v=b834b7166a",
+      "./design-furn-ui.js": "./design-furn-ui.js?v=18b636033e",
+      "./design-furniture.js": "./design-furniture.js?v=d4a1e99e31",
+      "./design-kitchen.js": "./design-kitchen.js?v=dd099c8d07",
+      "./design-light-ui.js": "./design-light-ui.js?v=65ae92fe3a",
+      "./design-pieces.js": "./design-pieces.js?v=cca320b02e",
+      "./design-placer.js": "./design-placer.js?v=9df1ec54d3",
+      "./design-report.js": "./design-report.js?v=6428ab7198",
+      "./design-rooms.js": "./design-rooms.js?v=14bff6219a",
+      "./design-shop-ui.js": "./design-shop-ui.js?v=1672f9d84e",
+      "./design-shop.js": "./design-shop.js?v=3a9a55ef63",
+      "./design-skins.js": "./design-skins.js?v=64a8bf66c3",
+      "./design-state.js": "./design-state.js?v=fb011ab3d0",
+      "./design-ui.js": "./design-ui.js?v=17ea4c3125",
       "./door-heights.js": "./door-heights.js?v=f43d2d1e6d",
       "./doormat.js": "./doormat.js?v=e92979775f",
       "./doors.js": "./doors.js?v=7e25fcb9b6",
@@ -123,6 +139,7 @@
     </nav>
     <div class="tb-right">
       <button id="btnTour" class="btn primary sm">▶ Start Tour</button>
+      <button id="btnDesign" class="btn sm" aria-label="Design mode" title="Design your interiors: paint, tiles, wood, stone, wallpaper">Design</button>
       <button id="btnPhoto" class="btn sm" aria-label="Photo mode" title="Photo mode — photoreal lighting and 4K export">Photo</button>
       <button id="btnReset" class="icon" title="Reset camera" aria-label="Reset camera">⟲</button>
       <button id="btnFull" class="icon" title="Full screen" aria-label="Full screen">⛶</button>
@@ -206,6 +223,140 @@
       <div class="chips"><button id="btnShot">📷 Screenshot mode</button></div>
       <p class="set-note">Screenshot mode hides the interface: pick a view and save a picture. Esc or ✕ to leave.</p>
     </section>
+  </aside>
+
+  <!-- design mode (interiors) -->
+  <aside id="designPanel" class="hidden" aria-label="Design your interiors">
+    <div class="d-head">
+      <b>Design</b>
+      <div class="chips" id="dFloors"><button data-df="1" type="button">1st</button><button data-df="2" type="button">2nd</button><button data-df="3" type="button">3rd</button></div>
+      <button id="dCollapse" class="icon" type="button" aria-label="Shrink the design panel">▾</button>
+      <button id="dClose" class="icon" type="button" aria-label="Close design mode">✕</button>
+    </div>
+    <div class="d-body">
+      <div class="d-looks">
+        <div class="d-row"><label for="dLook">Look</label><select id="dLook" aria-label="Look"></select><button id="dLookNew" class="btn sm" type="button">＋ New look</button></div>
+        <div class="d-row"><button id="dLookFlip" class="btn sm" type="button">⇄ Compare</button><button id="dLookRename" class="btn sm" type="button">Rename</button><button id="dLookDel" class="btn sm" type="button">Delete</button></div>
+        <div id="dLookRenameRow" class="d-row hidden"><input id="dLookName" maxlength="40" aria-label="Name of this look"><span class="d-tip">then tap Rename</span></div>
+        <p id="dLookInfo" class="d-tip"></p>
+      </div>
+      <div class="seg d-mode" id="dMode"><button data-m="finish" type="button" class="on">Finishes</button><button data-m="furn" type="button">Furniture</button><button data-m="light" type="button">Ceiling &amp; lights</button><button data-m="list" type="button">Shopping list</button></div>
+      <div id="dShopSec" class="hidden">
+        <div class="chips" id="dListScope"><button data-sc="all" type="button" class="on">Whole house</button><button data-sc="floor" type="button">This floor</button></div>
+        <div id="dList"></div>
+        <p id="dBudget" class="d-size"></p>
+        <div class="d-row"><button id="dListCSV" class="btn sm" type="button">Download for Excel / Sheets</button><button id="dPrint2" class="btn sm" type="button">Print / save as PDF</button></div>
+        <p id="dListNote" class="d-tip"></p>
+      </div>
+      <div id="dRoomBlock">
+      <div class="d-row"><select id="dRoom" aria-label="Room"></select><button id="dGo" class="btn sm" type="button">Go there</button></div>
+      <div id="dRoomSize" class="d-size"></div>
+      <p id="dRoomNote" class="d-note"></p>
+      </div>
+      <div id="dFurnSec" class="hidden">
+        <p class="d-tip">Tap a piece to add it to this room. Drag a piece in the 3D view to move it, or tap it and use the buttons.</p>
+        <div id="dAuto" class="d-auto hidden">
+          <div id="dKitchen" class="hidden">
+            <b>Plan the kitchen for me</b>
+            <p class="d-note">Counter (900 mm high, 600 deep) on the walls you tick, sink under the window, hob with chimney on the other wall, wall cabinets. The first ticked wall gets the sink. You can change every piece afterwards.</p>
+            <div id="dKSides" class="d-ksides"></div>
+            <label class="chk"><input type="checkbox" id="dKFridge" checked /> Leave a place for the fridge</label>
+            <label class="chk"><input type="checkbox" id="dKWall" checked /> Wall cabinets</label>
+            <div class="d-row">Shutters <select id="dKColor" aria-label="Shutter colour"></select><button id="dKMake" class="btn sm primary" type="button">Plan kitchen</button></div>
+            <ul id="dKNotes" class="d-probs"></ul>
+          </div>
+          <div id="dBath" class="hidden">
+            <b>Fit out this bathroom</b>
+            <p class="d-note">Shower area in the corner away from the door (if there is room), WC, basin with mirror near the door, geyser above the shower. Tile the walls under Walls &amp; floors (Lower part, 2100 mm).</p>
+            <button id="dBMake" class="btn sm primary" type="button">Add bathroom fittings</button>
+          </div>
+        </div>
+        <div class="chips" id="dCats"></div>
+        <div id="dItems" class="d-items"></div>
+        <ul id="dPlaced" class="d-placed"></ul>
+        <p id="dFurnSum" class="d-note"></p>
+        <div id="dPiece" class="d-piece hidden">
+          <div class="d-row"><b id="dPName"></b><span id="dPRoom" class="d-note"></span></div>
+          <ul id="dPProbs" class="d-probs"></ul>
+          <div class="d-row d-dims">W <input id="dPW" type="number" aria-label="Width in mm" /> D <input id="dPD" type="number" aria-label="Depth in mm" /> H <input id="dPH" type="number" aria-label="Height in mm" /> mm</div>
+          <div class="d-row hidden" id="dPEWrap">Height above floor <input id="dPE" type="number" aria-label="Height above the floor in mm" /> mm</div>
+          <p id="dPNote" class="d-note"></p>
+          <div class="d-row"><button id="dPRotL" class="btn sm" type="button">⟲ Turn</button><button id="dPRotR" class="btn sm" type="button">⟳ Turn</button>
+            <select id="dPStep" aria-label="Move step"><option value="0.01">1 cm</option><option value="0.05" selected>5 cm</option><option value="0.1">10 cm</option><option value="0.25">25 cm</option></select></div>
+          <div id="dNudge" class="d-nudge" aria-label="Move the piece (as you see it)"><button data-n="0,1" type="button" aria-label="Move away from you">▲</button><button data-n="-1,0" type="button" aria-label="Move left">◀</button><button data-n="1,0" type="button" aria-label="Move right">▶</button><button data-n="0,-1" type="button" aria-label="Move toward you">▼</button></div>
+          <div id="dPGaps" class="d-gaps"></div>
+          <div class="chips d-colors" id="dPColors"></div>
+          <div class="d-row"><button id="dPDup" class="btn sm" type="button">Duplicate</button><button id="dPDel" class="btn sm" type="button">Delete</button><button id="dPDone" class="btn sm primary" type="button">Done</button></div>
+        </div>
+      </div>
+      <div id="dLightSec" class="hidden">
+        <p id="dBeams" class="d-note"></p>
+        <h4 class="d-h">False ceiling</h4>
+        <div class="chips" id="dCType"><button data-ct="none" type="button">None</button><button data-ct="flat" type="button">Flat</button><button data-ct="border" type="button">Band</button><button data-ct="cove" type="button">Band + cove light</button></div>
+        <p id="dCTypeNote" class="d-tip"></p>
+        <div id="dCDims" class="d-row">
+          <label>Height above floor <input id="dCH" type="number" step="10" min="2100" max="3050"> mm</label>
+          <label id="dCBandRow">Band width <input id="dCBand" type="number" step="50" min="300" max="1500"> mm</label>
+        </div>
+        <h4 class="d-h">Lights and fan</h4>
+        <ul id="dLList" class="d-lights"></ul>
+        <div class="d-row"><select id="dLAddKind" aria-label="Fitting"></select><button id="dLAddBtn" class="btn sm" type="button">Add</button><button id="dLSuggest" class="btn sm" type="button">Suggest lights</button></div>
+        <p id="dLux" class="d-tip"></p>
+        <ul id="dLProbs" class="d-probs"></ul>
+        <h4 class="d-h">See it at</h4>
+        <div class="chips" id="dLPreview"><button data-t="12" type="button">Day</button><button data-t="18.5" type="button">Evening</button><button data-t="21.5" type="button">Night</button></div>
+      </div>
+      <div id="dFinishSec">
+      <p class="d-tip">Tap a floor, wall or ceiling in the 3D view, or choose it below.</p>
+      <div class="chips d-surf" id="dSurf" aria-label="Surface"></div>
+      <p id="dSel" class="d-sel"></p>
+      <p id="dWarn" class="d-warn hidden"></p>
+      <div id="dSplit" class="d-split hidden">
+        <label for="dSplitH">Lower part of the wall (tiles up to a height, another finish above)</label>
+        <select id="dSplitH" aria-label="Height of the lower part"><option value="">None: one finish from floor to ceiling</option><option value="100">Skirting, 100 mm</option><option value="900">Dado, 900 mm</option><option value="1200">1200 mm</option><option value="1500">1500 mm</option><option value="2100">2100 mm (bathroom, kitchen)</option><option value="2400">2400 mm</option></select>
+        <div class="seg d-target hidden" id="dTarget"><button data-t="low" type="button">Choosing: lower part</button><button data-t="upper" type="button">Choosing: upper part</button></div>
+        <p id="dSplitInfo" class="d-note"></p>
+      </div>
+      <div class="seg d-kinds" id="dKinds">
+        <button data-k="paint" type="button">Paint</button><button data-k="tile" type="button">Tiles</button><button data-k="wood" type="button">Wood</button><button data-k="stone" type="button">Stone</button><button data-k="wallpaper" type="button">Wallpaper</button><button data-k="mine" type="button">Mine</button>
+      </div>
+      <div id="dPaintTools">
+        <input id="dSearch" type="search" placeholder="Search shade name or code, e.g. L104" aria-label="Search paint shades" />
+        <div class="chips" id="dFamilies"></div>
+      </div>
+      <div id="dGrid" class="d-grid"></div>
+      <p id="dKindNote" class="d-note"></p>
+      <div id="dMine" class="d-mine hidden">
+        <b>Add a finish from the shop</b>
+        <select id="dMyBase" aria-label="Type"><option value="paint">Paint</option><option value="tile">Tile</option><option value="wood">Wood / laminate</option><option value="stone">Stone</option><option value="wallpaper">Wallpaper</option></select>
+        <input id="dMyName" placeholder="Name, e.g. Statuario Grande" aria-label="Name" />
+        <input id="dMyBrand" placeholder="Brand, e.g. Kajaria" aria-label="Brand" />
+        <input id="dMyCode" placeholder="Product code" aria-label="Product code" />
+        <label class="d-inline">Colour <input id="dMyColor" type="color" value="#e8e2d6" /></label>
+        <label class="d-inline">Size (mm) <input id="dMyW" type="number" min="50" max="3000" placeholder="600" aria-label="Width in mm" /> × <input id="dMyL" type="number" min="50" max="3000" placeholder="1200" aria-label="Length in mm" /></label>
+        <button id="dAddMine" class="btn sm primary" type="button">Add to My finishes</button>
+      </div>
+      <div class="d-row"><button id="dClear" class="btn sm" type="button">Remove finish</button></div>
+      </div>
+      <div class="d-row"><button id="dUndo" class="btn sm" type="button">↶ Undo</button></div>
+      <label class="chk"><input type="checkbox" id="dSample" checked /> Show the sample furniture</label>
+      <details class="d-more"><summary>Room sizes and site measurements</summary>
+        <p class="d-note">📐 from the architect's drawing · ⚠ check on site · ✓ measured on site and matches</p>
+        <table class="d-sizes"><thead><tr><th>Room</th><th>Size (m)</th><th>sq ft</th><th></th></tr></thead><tbody id="dSizes"></tbody></table>
+        <p class="d-note" id="dSiteLbl"></p>
+        <div class="d-row"><input id="dSiteW" type="number" step="0.005" min="0.3" max="15" aria-label="Measured across in metres" /> × <input id="dSiteD" type="number" step="0.005" min="0.3" max="20" aria-label="Measured deep in metres" /><button id="dSiteSave" class="btn sm" type="button">Save</button><button id="dSiteClear" class="btn sm" type="button">Clear</button></div>
+      </details>
+      <details class="d-more"><summary>Copy to another floor</summary><div class="chips" id="dCopy"></div></details>
+      <details class="d-more"><summary>Save, export and import</summary>
+        <p id="dSaved" class="d-note"></p>
+        <p id="dCount" class="d-note"></p>
+        <div class="d-row"><button id="dExport" class="btn sm" type="button">Export design file</button><button id="dImport" class="btn sm" type="button">Import design file</button></div>
+        <div class="d-row"><button id="dPrint" class="btn sm" type="button">Print / save as PDF (plans, finishes, list)</button></div>
+        <input id="dImportFile" type="file" accept=".json,application/json" class="hidden" />
+        <p id="dImportMsg" class="d-note"></p>
+        <p class="d-note">Your design is kept in this browser only. Export the file to move it to another phone or laptop, or to keep a backup.</p>
+      </details>
+    </div>
   </aside>
 
   <!-- tour panel -->
@@ -319,6 +470,7 @@
     })();
   </script>
 
-  <script type="module" src="app.js?v=ca57df93d1"></script>
+  <script type="module" src="app.js?v=08cff1e667"></script>
+<div id="printRoot" aria-hidden="true"></div>
 </body>
 </html>

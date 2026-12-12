@@ -1,0 +1,21 @@
+version: Version 2026-12-12 · Design mode 2: furniture, kitchen, bath, ceilings, lights, looks, shopping list, PDF
+OK   beams that show below the ceiling are built on the 3 floors (15)
+OK   Ceiling & lights tab opens
+OK   the beam in the devghar is named: Beam in this room: B19 (across the opening of the devghar). Bottom at 2.70 m, 230 mm wide.
+OK   a false ceiling under a beam starts just below it (2650 mm)
+OK   no beam warning at 2650 mm
+OK   raising it to 2850 mm warns that the beam shows: ⚠ Beam B19 (across the opening of the devghar) has its bottom at 2.70 m. A false ceiling at 2.85 m leaves it showing: lo
+OK   a height too close to the slab is refused
+OK   cove ceiling adds its LED strip (cove)
+OK   suggested lights: 16.8 cove, 1 fan; About 153 lux on average (aim for 100–200 lux in this room) · 218 W in
+OK   no problems with the suggestion: ✓ No problems found.
+OK   ceiling, strip, downlights and fan are drawn (18 parts)
+OK   light colour can be changed
+OK   a count of 0 is refused
+OK   night preview lights the room with your fittings (5 lights in the room)
+OK   downlights without a false ceiling are flagged
+OK   a light can be removed
+OK   ceilings and lights are saved in this browser
+OK   no page errors (0) 
+OK   phone: ceiling tab works and fits the screen width
+OK   phone: no page errors (0) 

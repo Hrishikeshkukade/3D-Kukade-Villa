@@ -1,0 +1,35 @@
+version: Version 2026-12-12 · Design mode 1: finishes and room sizes
+OK   Design button opens the design panel
+OK   surfaces built for 3 flats: 19 rooms, 534 surface pieces
+OK   Go there: standing in Living Room + Dining
+OK   living room size shown: 📐 6.95 × 4.05 m · 303 sq ft · ceiling 3.15 m
+OK   size marked as from the drawing, not measured on site
+OK   tap on the floor picks it: living floor
+OK   Statuario 800 × 1600 tiles on the living floor
+OK   tap on a wall picks it: living +z
+OK   wall details list its openings and net area: West wall (rear) · 6.95 m · 19.20 m² (207 sq ft) · 6.95 m (22′ 10″) long, 3.15 m highOpenings: Double door D 1.12 m (left out of the area) F
+OK   search "L104" and paint all 4 living walls Cotton Wool
+OK   finished surfaces are drawn (15 pieces visible)
+OK   sample furniture can be hidden to see the bare room
+OK   bathroom floor warning: ⚠ A glossy floor tile is slippery in a bathroom. Choose an anti-skid tile.
+OK   Undo takes the tile off again
+OK   anti-skid tile: no warning
+OK   own finish added from the shop (brand, code, size)
+OK   design copied to the 2nd floor
+OK   site measurement compared with the drawing: Measured on site: 4.370 × 3.000 m. Differs from the drawing by 30 mm.
+OK   room size table lists 19 rooms
+OK   Export downloads the design file
+OK   Import loads a design file
+OK   a wrong file is refused and the design is kept
+OK   saved finishes show after reloading, without opening Design (38 pieces)
+OK   design is still there after reloading the page
+OK   panel says the design is saved in this browser
+OK   no page errors (0) 
+OK   phone: design panel is a bottom sheet (464 px high)
+OK   phone: walking stick hidden while the panel is open
+OK   phone: tap a swatch puts it on the floor
+OK   phone: tapping a wall in 3D picks it (bed1 -z)
+OK   phone: ▾ shrinks the panel to its top bar (57 px) and the walking stick comes back
+OK   phone: no page errors (0) 
+
+all passed
