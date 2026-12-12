@@ -22,6 +22,43 @@ export function newDesign() {
 export const key = (roomId, surface) => `${roomId}:${surface}`;
 export const look = (d) => d.looks[d.active];
 
+// ---------- looks (step 6): several complete designs side by side ----------
+const stamp = (n) => { n.updated = new Date().toISOString(); return n; };
+// A new look, copied from the active one (or empty). Returns { design, id }.
+export function addLook(d, name, { copy = true } = {}) {
+  const n = structuredClone(d);
+  let i = Object.keys(n.looks).length + 1; while (n.looks[`look${i}`]) i++;
+  const id = `look${i}`;
+  n.looks[id] = copy ? { ...structuredClone(look(n)), name } : { name, floors: { 1: {}, 2: {}, 3: {} } };
+  n.active = id;
+  return { design: stamp(n), id };
+}
+export function renameLook(d, id, name) { const n = structuredClone(d); if (n.looks[id] && name.trim()) n.looks[id].name = name.trim().slice(0, 40); return stamp(n); }
+export function deleteLook(d, id) {
+  if (Object.keys(d.looks).length < 2 || !d.looks[id]) return d;
+  const n = structuredClone(d); delete n.looks[id];
+  if (n.active === id) n.active = Object.keys(n.looks)[0];
+  if (n.prices) { /* prices are shared by all looks */ }
+  return stamp(n);
+}
+export function setActiveLook(d, id) { if (!d.looks[id] || d.active === id) return d; const n = structuredClone(d); n.active = id; return n; }
+// Rooms that differ between two looks on a floor (finishes, splits, ceilings, lights, furniture).
+export function lookDiff(d, a, b, floor) {
+  const A = d.looks[a], B = d.looks[b]; if (!A || !B) return [];
+  const rooms = new Set();
+  const cmp = (x = {}, y = {}, keyRoom = (k) => k.split(':')[0]) => { for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) if (JSON.stringify(x[k]) !== JSON.stringify(y[k])) rooms.add(keyRoom(k)); };
+  cmp(A.floors?.[floor], B.floors?.[floor]); cmp(A.splits?.[floor], B.splits?.[floor]);
+  cmp(A.ceilings?.[floor], B.ceilings?.[floor], (k) => k); cmp(A.lights?.[floor], B.lights?.[floor], (k) => k);
+  const items = (L) => JSON.stringify((L.items?.[floor] || []).map(({ uid, ...p }) => p).sort((p, q) => (p.type + p.x).localeCompare(q.type + q.x)));
+  return { rooms: [...rooms], furniture: items(A) !== items(B) };
+}
+// Prices you typed for the shopping list, per line key (₹ per unit). Shared by all looks.
+export function setPrice(d, key, price) {
+  const n = structuredClone(d); n.prices ||= {};
+  if (price > 0) n.prices[key] = Math.round(price * 100) / 100; else delete n.prices[key];
+  return stamp(n);
+}
+
 export function getFinish(d, floor, roomId, surface) {
   return look(d).floors[floor]?.[key(roomId, surface)] ?? null;
 }
@@ -37,9 +74,36 @@ export function setFinish(d, floor, roomId, surfaces, finishId) {
   return n;
 }
 
+// Lower part of a wall (dado, kitchen or bathroom tiles) up to h mm: look.splits[floor]["room:side"] = { h, low }
+export const getSplit = (d, floor, roomId, side) => look(d).splits?.[floor]?.[key(roomId, side)] || null;
+export function setSplit(d, floor, roomId, sides, v) {
+  const n = structuredClone(d);
+  const sp = ((look(n).splits ||= {})[floor] ||= {});
+  for (const s of [].concat(sides)) { if (v && v.low && v.h > 0) sp[key(roomId, s)] = { h: Math.round(v.h), low: v.low }; else delete sp[key(roomId, s)]; }
+  n.updated = new Date().toISOString();
+  return n;
+}
+
+// Step 5: look.ceilings[floor][room] = { type, h, band }; look.lights[floor][room] = [{ kind, count, metres, cct }]
+export const getCeiling = (d, floor, roomId) => look(d).ceilings?.[floor]?.[roomId] || null;
+export const getLights = (d, floor, roomId) => look(d).lights?.[floor]?.[roomId] || [];
+export function setCeiling(d, floor, roomId, c) {
+  const n = structuredClone(d); const m = ((look(n).ceilings ||= {})[floor] ||= {});
+  if (c) m[roomId] = c; else delete m[roomId];
+  n.updated = new Date().toISOString(); return n;
+}
+export function setLights(d, floor, roomId, list) {
+  const n = structuredClone(d); const m = ((look(n).lights ||= {})[floor] ||= {});
+  if (list && list.length) m[roomId] = list; else delete m[roomId];
+  n.updated = new Date().toISOString(); return n;
+}
+
 export function copyFloor(d, from, to) {
   const n = structuredClone(d);
   look(n).floors[to] = structuredClone(look(n).floors[from] || {});
+  (look(n).splits ||= {})[to] = structuredClone(look(n).splits[from] || {});
+  (look(n).ceilings ||= {})[to] = structuredClone(look(n).ceilings[from] || {});
+  (look(n).lights ||= {})[to] = structuredClone(look(n).lights[from] || {});
   const it = (look(n).items ||= {});
   it[to] = structuredClone(it[from] || []).map((p, i) => ({ ...p, uid: `${p.uid}-c${to}${i}` }));
   n.updated = new Date().toISOString();
@@ -113,6 +177,9 @@ export function validate(obj) {
       if (!['1', '2', '3'].includes(String(fl))) errs.push(`Look ${id} has an unknown floor ${fl}.`);
       for (const [k, v] of Object.entries(m || {})) if (!SURF.test(k) || typeof v !== 'string') { errs.push(`Look ${id} has a damaged entry ${k}.`); break; }
     }
+    for (const [fl, m] of Object.entries(l.splits || {})) for (const [k, v] of Object.entries(m || {})) if (!SURF.test(k) || !v || typeof v.low !== 'string' || !(v.h > 0 && v.h < 4000)) { errs.push(`Look ${id} has a damaged wall split ${k}.`); break; }
+    for (const [fl, m] of Object.entries(l.ceilings || {})) for (const [k, v] of Object.entries(m || {})) if (!v || typeof v.type !== 'string' || (v.h != null && !(v.h > 2000 && v.h < 3200))) { errs.push(`Look ${id} has a damaged ceiling in ${k}.`); break; }
+    for (const [fl, m] of Object.entries(l.lights || {})) for (const [k, v] of Object.entries(m || {})) if (!Array.isArray(v) || v.some((x) => !x || typeof x.kind !== 'string')) { errs.push(`Look ${id} has damaged lights in ${k}.`); break; }
     for (const [fl, list] of Object.entries(l.items || {})) {
       if (!Array.isArray(list)) { errs.push(`Look ${id} has damaged furniture on floor ${fl}.`); continue; }
       for (const p of list) if (!p || typeof p.type !== 'string' || ![p.x, p.z, p.w, p.d, p.h].every(Number.isFinite)) { errs.push(`Look ${id} has a damaged piece of furniture on floor ${fl}.`); break; }
@@ -120,6 +187,7 @@ export function validate(obj) {
   }
   if (!Array.isArray(obj.custom)) errs.push('The file\'s "My finishes" list is damaged.');
   if (!obj.site || typeof obj.site !== 'object') errs.push('The file\'s site measurements are damaged.');
+  if (obj.prices != null && (typeof obj.prices !== 'object' || Object.values(obj.prices).some((v) => !(Number.isFinite(v) && v >= 0)))) errs.push('The file\'s prices are damaged.');
   return errs;
 }
 

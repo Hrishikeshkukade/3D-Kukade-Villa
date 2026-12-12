@@ -56,9 +56,9 @@ The family plans the interiors on this site instead of hiring an interior design
 |---|---|---|
 | 1. Accurate rooms | Walls checked against the architect's plans, flagged rooms, site measurements | Done (design mode 1) |
 | 2. Finishes | Paints with codes, tiles, wood, stone, wallpaper on every floor, wall and ceiling | Done (design mode 1) |
-| 3. Furniture | Catalogue at real sizes, snap to walls, door and walkway warnings | Next |
-| 4. Kitchen and bathrooms | Modular kitchen and bathroom fittings by rule | Next |
-| 5. Ceilings and lighting | Beams from the structural drawing, false ceilings, lights with lux check, day/night preview | Planned |
-| 6. Save and compare looks | Several looks side by side, family voting (Firebase) | Planned |
-| 7. Shopping list and budget | Quantities with wastage, prices | Planned |
-| 8. Share | PDF per room, family link | Planned |
+| 3. Furniture | Catalogue at real sizes, snap to walls, door and walkway warnings | Done (design mode 2) |
+| 4. Kitchen and bathrooms | Modular kitchen and bathroom fittings by rule | Done (design mode 2) |
+| 5. Ceilings and lighting | Beams from the structural drawing, false ceilings, lights with lux check, day/night preview | Done (design mode 2) |
+| 6. Save and compare looks | Several looks side by side, family voting (Firebase) | Looks done (design mode 2); sharing and voting next |
+| 7. Shopping list and budget | Quantities with wastage, prices | Done (design mode 2) |
+| 8. Share | PDF per room, family link | PDF done (design mode 2); family link next |

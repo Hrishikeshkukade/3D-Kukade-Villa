@@ -6,6 +6,10 @@ import { createSkins, drawFinish } from './design-skins.js';
 import { KINDS, PAINT_FAMILIES, finishById, describeFinish, fitWarning } from './design-catalog.js';
 import * as S from './design-state.js';
 import { sqft, fmtFtIn } from './design-rooms.js';
+import { createFurnitureUI } from './design-furn-ui.js';
+import { createLightingUI } from './design-light-ui.js';
+import { createLooksAndList } from './design-shop-ui.js';
+import { buildReport } from './design-report.js';
 
 const FLOOR_NAMES = { 1: '1st floor', 2: '2nd floor', 3: '3rd floor' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,12 +24,18 @@ export function createDesignMode(THREE, deps) {
   const undo = [];
   const ui = { floor: 1, room: skins.rooms[0].id, surfaces: ['floor'], kind: 'paint', family: 'White', query: '', open: false, collapsed: false };
   const roomById = new Map(skins.rooms.map((r) => [r.id, r]));
+  ui.mode = 'finish';
+  let furn = null;
+  furn = createFurnitureUI(THREE, { $, deps, floors, getDesign: () => design, commit: (n, m) => commit(n, m), ui, rooms: skins.rooms });
+  // false ceilings take the room's ceiling paint (other finishes would stretch on the boxes)
+  const ceilingPaint = (fl, room) => { const f = finishById(S.getFinish(design, fl, room, 'ceiling'), design.custom); return f && (f.kind === 'paint' || (f.kind === 'custom' && f.base === 'paint')) ? skins.material(f) : null; };
+  const shop = createLooksAndList({ $, deps, getDesign: () => design, commit: (n, m) => commit(n, m), ui, rooms: skins.rooms, floors, confirmInline: (b, t) => confirmInline(b, t) });
+  const light = createLightingUI(THREE, { $, deps, floors, getDesign: () => design, commit: (n, m) => commit(n, m), ui, rooms: skins.rooms, finishMaterial: ceilingPaint });
 
   // ---------- applying the design to the 3D skins ----------
   const finishFor = (fl, room, surf) => finishById(S.getFinish(design, fl, room, surf), design.custom);
-  function refresh3D() { skins.apply(finishFor); deps.onSceneChanged?.(); }
-  refresh3D();
-
+  const splitFor = (fl, room, surf) => { const sp = S.getSplit(design, fl, room, surf); const low = sp && finishById(sp.low, design.custom); return low ? { h: sp.h / 1000, low } : null; };
+  function refresh3D() { skins.apply(finishFor, splitFor); furn?.sync(); light?.sync(); deps.onSceneChanged?.(); }
   let saveT = 0;
   function commit(next, msg) {
     undo.push(design); if (undo.length > 60) undo.shift();
@@ -39,9 +49,11 @@ export function createDesignMode(THREE, deps) {
     if (el) el.textContent = ok ? `Saved in this browser at ${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Could not save in this browser (storage full or private mode). Export a file to keep your design.';
   }
 
+  refresh3D();
+
   // ---------- picking ----------
   function select(fl, room, surfaces, fromTap) {
-    ui.floor = fl; ui.room = room; ui.surfaces = [].concat(surfaces);
+    ui.floor = fl; ui.room = room; ui.surfaces = [].concat(surfaces); ui.pendingSplit = 0; ui.target = 'upper';
     skins.highlight(fl, room, ui.surfaces);
     clearTimeout(select.t); select.t = setTimeout(() => skins.highlight(null), 1400);
     if (fromTap && ui.collapsed) setCollapsed(false);
@@ -50,10 +62,20 @@ export function createDesignMode(THREE, deps) {
   function tap(ndc, camera, floor) {
     if (!ui.open || !floors.includes(floor)) return false;
     const hit = skins.pick(ndc, camera, floor);
+    if (ui.mode === 'furn') { furn.deselect(); if (hit) { ui.floor = floor; ui.room = hit.room; } render(); return !!hit; }
+    if (ui.mode === 'light') { if (hit) { ui.floor = floor; ui.room = hit.room; if (ui.collapsed) setCollapsed(false); } render(); return !!hit; }
     if (!hit) return false;
     select(hit.floor, hit.room, [hit.surface], true);
     return true;
   }
+  // Pressing on a piece of furniture selects it (and switches to Furniture); dragging moves it.
+  function pointerDown(ndc, camera, floor) {
+    if (!ui.open || !floors.includes(floor)) return false;
+    if (!furn.pointerDown(ndc, camera, floor)) return false;
+    if (ui.mode !== 'furn') setMode('furn'); else render();
+    return true;
+  }
+  function setMode(m) { ui.mode = m; if (m !== 'furn') furn.deselect(); render(); }
 
   // ---------- panel ----------
   function surfaceList(r) {
@@ -114,6 +136,13 @@ export function createDesignMode(THREE, deps) {
   function render() {
     if (!ui.open) return;
     const r = roomById.get(ui.room);
+    $('dMode').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.m === ui.mode));
+    $('dFinishSec').classList.toggle('hidden', ui.mode !== 'finish'); $('dFurnSec').classList.toggle('hidden', ui.mode !== 'furn'); $('dLightSec').classList.toggle('hidden', ui.mode !== 'light'); $('dShopSec').classList.toggle('hidden', ui.mode !== 'list');
+    $('dRoomBlock').classList.toggle('hidden', ui.mode === 'list');
+    shop.renderLooks();
+    if (ui.mode === 'list') shop.renderList();
+    if (ui.mode === 'furn') furn.render();
+    if (ui.mode === 'light') light.render();
     $('dFloors').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.df === ui.floor));
     // room select
     const sel = $('dRoom');
@@ -139,6 +168,20 @@ export function createDesignMode(THREE, deps) {
     const label = ui.surfaces.length > 1 ? 'All walls' : surfs.find((s) => s.id === ui.surfaces[0])?.name || '';
     $('dSel').innerHTML = `<b>${esc(label)}</b> · ${m2(area)}${wall ? ` · ${mm(wall.length)} long, ${r.ceilingHeight.toFixed(2)} m high` : ''}${ops}
       <br>Finish: ${same ? (cur[0] ? `<b>${esc(describeFinish(cur[0]))}</b>` : 'none yet (as built)') : 'mixed'}`;
+    // lower part (dado / tiles up to a height) for walls
+    const wallSel = ui.surfaces.every((x) => x[0] === '-' || x[0] === '+');
+    $('dSplit').classList.toggle('hidden', !wallSel);
+    if (wallSel) {
+      const sps = ui.surfaces.map((x) => S.getSplit(design, ui.floor, r.id, x));
+      const sp0 = sps[0]; const sameSp = sps.every((x) => JSON.stringify(x) === JSON.stringify(sp0));
+      if (document.activeElement !== $('dSplitH')) $('dSplitH').value = ui.pendingSplit ? String(ui.pendingSplit) : sameSp && sp0 ? String(sp0.h) : '';
+      const on = !!(ui.pendingSplit || (sameSp && sp0));
+      $('dTarget').classList.toggle('hidden', !on);
+      if (!on) ui.target = 'upper';
+      $('dTarget').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.t === ui.target));
+      const lowF = sameSp && sp0 && finishById(sp0.low, design.custom);
+      $('dSplitInfo').innerHTML = on ? `Lower part, up to ${(sameSp && sp0 ? sp0.h : ui.pendingSplit)} mm: <b>${lowF ? esc(describeFinish(lowF)) : 'choose a finish below'}</b><br>Upper part: <b>${same && cur[0] ? esc(describeFinish(cur[0])) : 'none yet (as built)'}</b>` : '';
+    }
     const warn = same && cur[0] ? fitWarning(cur[0], r.id, ui.surfaces.length > 1 ? 'wall' : ui.surfaces[0]) : null;
     $('dWarn').textContent = warn ? `⚠ ${warn}` : ''; $('dWarn').classList.toggle('hidden', !warn);
     // finish picker
@@ -160,13 +203,14 @@ export function createDesignMode(THREE, deps) {
     $('dSiteW').placeholder = r.width.toFixed(3); $('dSiteD').placeholder = r.depth.toFixed(3);
     $('dSiteLbl').textContent = `${r.name}: across (north–south) and deep (front–back), in metres`;
     $('dSizes').innerHTML = skins.rooms.map((x) => { const s = status(x); return `<tr data-room="${x.id}"><td>${esc(x.name)}</td><td>${x.width.toFixed(2)} × ${x.depth.toFixed(2)}</td><td>${sqft(x.floorArea)}</td><td class="${s.cls}" title="${esc(s.text)}">${s.icon}</td></tr>`; }).join('');
-    const c = S.counts(design);
-    $('dCount').textContent = `${c[ui.floor] || 0} surfaces finished on the ${FLOOR_NAMES[ui.floor]}`;
+    const c = S.counts(design), ic = S.itemCounts(design);
+    $('dCount').textContent = `${c[ui.floor] || 0} surfaces finished and ${ic[ui.floor] || 0} pieces of furniture on the ${FLOOR_NAMES[ui.floor]}`;
   }
 
   function setCollapsed(v) { ui.collapsed = v; $('designPanel').classList.toggle('collapsed', v); $('dCollapse').textContent = v ? '▴' : '▾'; $('dCollapse').setAttribute('aria-label', v ? 'Show the design panel' : 'Shrink the design panel'); }
 
   // ---------- wiring ----------
+  $('dMode').onclick = (e) => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); };
   $('dFloors').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; ui.floor = +b.dataset.df; deps.showFloor?.(ui.floor); render(); };
   $('dRoom').onchange = (e) => { select(ui.floor, e.target.value, ['floor']); };
   $('dGo').onclick = () => { const r = roomById.get(ui.room); deps.goToRoom(ui.floor, r); };
@@ -177,9 +221,24 @@ export function createDesignMode(THREE, deps) {
   $('dKinds').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; ui.kind = b.dataset.k; render(); };
   $('dFamilies').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; ui.family = b.dataset.fam; ui.query = ''; $('dSearch').value = ''; render(); };
   $('dSearch').oninput = (e) => { ui.query = e.target.value; render(); };
+  $('dSplitH').onchange = (e) => {
+    const r = roomById.get(ui.room); const v = +e.target.value;
+    const sp = S.getSplit(design, ui.floor, r.id, ui.surfaces[0]);
+    if (!v) { ui.pendingSplit = 0; ui.target = 'upper'; commit(S.setSplit(design, ui.floor, r.id, ui.surfaces, null), 'One finish from floor to ceiling'); return; }
+    if (sp) { commit(S.setSplit(design, ui.floor, r.id, ui.surfaces, { h: v, low: sp.low }), `Lower part now ${v} mm high`); return; }
+    ui.pendingSplit = v; ui.target = 'low'; render(); deps.toast('Now choose the finish for the lower part');
+  };
+  $('dTarget').onclick = (e) => { const b = e.target.closest('button'); if (b) { ui.target = b.dataset.t; render(); } };
   $('dGrid').onclick = (e) => {
     const b = e.target.closest('.sw'); if (!b) return;
     const f = finishById(b.dataset.fin, design.custom); const r = roomById.get(ui.room);
+    const wallSel = ui.surfaces.every((x) => x[0] === '-' || x[0] === '+');
+    if (wallSel && ui.target === 'low') {
+      const h = ui.pendingSplit || S.getSplit(design, ui.floor, r.id, ui.surfaces[0])?.h || 2100; ui.pendingSplit = 0;
+      const warnL = fitWarning(f, r.id, 'wall');
+      commit(S.setSplit(design, ui.floor, r.id, ui.surfaces, { h, low: f.id }), warnL ? `⚠ ${warnL}` : `${describeFinish(f)} on the lower ${h} mm`);
+      ui.target = 'upper'; render(); return;
+    }
     const warn = fitWarning(f, r.id, ui.surfaces.length > 1 ? 'wall' : ui.surfaces[0]);
     commit(S.setFinish(design, ui.floor, r.id, ui.surfaces, f.id), warn ? `⚠ ${warn}` : `${describeFinish(f)} on ${r.name}`);
   };
@@ -229,6 +288,16 @@ export function createDesignMode(THREE, deps) {
     $('dImportMsg').textContent = `Loaded "${file.name}". Undo puts your previous design back.`;
     commit(r.design, 'Design loaded from file');
   };
+  // Print / save as PDF: the report goes into #printRoot, which is all the print stylesheet shows.
+  function printReport() {
+    const root = $('printRoot');
+    root.innerHTML = buildReport(design, skins.rooms, { floors: ui.listScope === 'floor' && ui.mode === 'list' ? [ui.floor] : floors });
+    document.body.classList.add('printing');
+    const done = () => { document.body.classList.remove('printing'); root.innerHTML = ''; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => window.print(), 50);
+  }
+  $('dPrint').onclick = printReport; $('dPrint2').onclick = printReport;
   $('dClose').onclick = () => close();
   $('dCollapse').onclick = () => setCollapsed(!ui.collapsed);
   $('dSample').onchange = (e) => deps.setSampleFurniture(e.target.checked);
@@ -240,7 +309,7 @@ export function createDesignMode(THREE, deps) {
     $('dSample').checked = deps.sampleFurniture();
     setSaved(true); render();
   }
-  function close() { ui.open = false; $('designPanel').classList.add('hidden'); skins.highlight(null); deps.onClose?.(); }
+  function close() { ui.open = false; furn.deselect(); $('designPanel').classList.add('hidden'); skins.highlight(null); deps.onClose?.(); }
 
-  return { open, close, tap, isOpen: () => ui.open, get design() { return design; }, skins, ui, render };
+  return { open, close, tap, pointerDown, pointerMove: (ndc, cam) => furn.pointerMove(ndc, cam), pointerUp: () => furn.pointerUp(), dragging: () => !!furn.fu.drag, furn, light, shop, setMode, isOpen: () => ui.open, get design() { return design; }, skins, ui, render };
 }

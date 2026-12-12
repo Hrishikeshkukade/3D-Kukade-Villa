@@ -521,3 +521,53 @@ Screenshots: [`docs/screenshots/design1`](docs/screenshots/design1).
 5. Tap **▾** to shrink the panel, walk around, then tap it again.
 6. Close the site, open it again: your finishes should still be there.
 7. Tap **Export**, and open the file on your laptop with **Import**.
+
+---
+
+## Design mode 2: furniture, kitchen, bathrooms, ceilings, lights, looks, shopping list, PDF (2026-12-12)
+
+Steps 3 to 7 of the interior design tool. All of it is in the **🎨 Design** panel, in four tabs: Finishes, Furniture, Ceiling & lights, Shopping list. Looks are at the top of the panel.
+
+### Implemented
+
+| Item | What it does |
+|---|---|
+| Furniture at real sizes | 43 pieces (sofas, beds, wardrobes, dining, study, puja, decor, kitchen and bathroom fittings) at common Indian sizes in mm, each with the range it is sold in. Change width, depth, height, colour and height above the floor. |
+| Placing | Added in a free spot of the room. Drag it in the 3D view or the plan, or nudge it 1 cm at a time, turn it 90°, or type its distance to each wall. Snaps to walls. You bump into your own furniture when walking. |
+| Problems | Each piece says if it goes into a wall, overlaps another piece, stops a door from opening, stands in front of a window, lacks free space in front (for example 600 mm for a wardrobe), or is taller than the room or a beam. |
+| Kitchen | "Plan the kitchen for me" lays out base and wall cabinets, hob with chimney, sink and fridge on the walls you pick, with corners handled and the fridge never in a corner. |
+| Bathrooms | "Fit out this bathroom" places a WC, vanity with mirror, shower area with glass and a geyser (bottom at 2.0 m, clear of the shower glass), and tiles the walls to 2100 mm with paint above. |
+| Wall in two parts | Any wall can have one finish up to a height (dado, kitchen or bathroom tiles) and another above. |
+| Beams | The beams from the structural drawing that cross an open span are now in the model (bottom at 2.70 m, 230 mm wide). Rooms with a beam say so. |
+| False ceilings | None, flat, band, or band with a cove light, at the height you type. A ceiling under a beam starts just below it; raising it above the beam gives a warning. |
+| Lights and fan | Downlights, surface panels, LED battens, cove strip, pendants, wall lights and fans, in warm, neutral or cool white. "Suggest lights" works out a starting plan. The panel shows the light level (lux) against the usual range for the room and the watts, and warns about downlights with no false ceiling, low fan blades and dim rooms. |
+| Day / evening / night | Preview buttons. At night the room is lit by your own fittings. |
+| Looks | "New look" copies the current design so you can try another idea. ⇄ flips between two looks in the 3D view and lists the rooms that differ. Rename and delete (two taps, Undo brings it back). |
+| Shopping list | Paint in litres (area net of doors and windows × 2 coats ÷ 14.5 m² per litre from Asian Paints' data sheet + 10%), tiles, wood and stone in m² with 10% extra (15% for herringbone, patterns and stone) and number of pieces, tile skirting in metres, wallpaper rolls, false ceiling m², lights, fans and furniture. Every line says how it was worked out and where it goes. |
+| Budget | You type the price you were quoted per unit; nothing is guessed. The total adds up the priced lines and says how many still have no price. Download as a spreadsheet (Excel or Google Sheets). |
+| Print / save as PDF | A report for the family and the workers: per room its size, a plan with north up (doors, windows, furniture), every finish with codes, the false ceiling and lights, the furniture with sizes, then the shopping list with prices. |
+| Fixes found while testing | Your design is now drawn as soon as the villa loads (before, only after opening Design). The night preview was glaring: your lights are softer now, and the sample ceiling lights switch off in rooms where you design your own. Light suggestions were too few in rooms with no false ceiling. |
+
+### Results
+
+The furniture and finishes checks ran on this build before two last lighting fixes (softer night glare, and the sample ceiling lights switching off in rooms where you design your own lights). The lighting checks ran again after them.
+
+
+| Check | Result |
+|---|---|
+| Unit tests (`npm test`) | 119 / 119 pass (31 new: furniture rules, kitchen planner, beams and lighting, looks, shopping list quantities, report) |
+| Browser: furniture, kitchen, bathroom (`test/e2e/furniture.mjs`) | 30 / 30 pass (laptop and phone: adding, free spot, drag, nudge, turn, distances, beam height, problems, undo, walking into your bed, kitchen plan, bathroom fit-out with tiles, finger drag on a phone) |
+| Browser: ceilings and lights (`test/e2e/lighting.mjs`) | 20 / 20 pass (beams, ceiling types and heights, beam warning, cove strip, suggested lights, colours, night preview lit by your fittings, saving, phone) |
+| Browser: looks, shopping list, PDF (`test/e2e/looks.mjs`) | 22 / 22 pass (new look, ⇄ flip with the 3D view following, differences, rename, delete and undo, paint litres, tile m², furniture, prices and total, spreadsheet download, print report, phone) |
+| Browser: finishes (`test/e2e/design.mjs`, run again on this build) | 32 / 32 pass |
+
+Screenshots: [`docs/screenshots/design2`](docs/screenshots/design2).
+
+### Please check on your phone
+
+1. The version line says "Design mode 2". Tap **🎨 Design**.
+2. **Furniture:** pick Master Bedroom and tap **Go there**. Add a king bed and a sliding wardrobe. Drag the bed with a finger, then check the ✓ or ⚠ lines under it.
+3. **Kitchen:** pick Kitchen and tap **Plan the kitchen for me**. **Bathroom:** pick a toilet and tap **Fit out this bathroom**.
+4. **Ceiling & lights:** pick the devghar and tap Flat. It starts at 2.65 m because of the beam. Pick a bedroom, tap Band + cove light, then **Suggest lights** and **Night**.
+5. **Looks:** tap **＋ New look**, change the living room floor, then tap **⇄** a few times.
+6. **Shopping list:** type a price for one paint and check the total. Then try **Print / save as PDF**.

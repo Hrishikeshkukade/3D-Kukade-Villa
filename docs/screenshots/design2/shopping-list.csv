@@ -1,0 +1,7 @@
+﻿"Group","Item","Quantity","Unit","How it was worked out","Where","Price per unit (₹)","Cost (₹)"
+"Paint","Asian Paints Cotton Wool (L104)","6","L","38.92 m² × 2 coats ÷ 14.5 m²/L + 10% = 6 L. Plus primer and putty for the same area (ask your painter).","1st Living Room + Dining","520","3120"
+"Paint","Asian Paints Quiet Refuge (7306)","6","L","36.66 m² × 2 coats ÷ 14.5 m²/L + 10% = 6 L. Plus primer and putty for the same area (ask your painter).","1st Bedroom 2","",""
+"Wood","Teak look, 195 × 1200","30.96","m²","28.15 m² + 10% for cutting = 30.96 m² ≈ 133 pieces of 195 × 1200 mm (boxes: pieces per box differ by brand)","1st Living Room + Dining","",""
+"Furniture","Sofa, 3 seater","1","pcs","2100 × 900 × 850 mm, Beige fabric","1st Living Room + Dining","45000","45000"
+
+"","Total of priced lines","","","2 of 4 lines have a price","","","48120"

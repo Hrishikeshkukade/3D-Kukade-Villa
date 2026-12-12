@@ -32,7 +32,7 @@ import * as sfx from './sfx.js';
 
 const $ = (id) => document.getElementById(id);
 // Shown on the welcome card, so a stale browser cache is easy to spot after an update.
-export const BUILD = '2026-12-12 · Design mode 1: finishes and room sizes';
+export const BUILD = '2026-12-12 · Design mode 2: furniture, kitchen, bath, ceilings, lights, looks, shopping list, PDF';
 $('build').textContent = 'Version ' + BUILD;
 const lv = L.levelY;
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -209,13 +209,18 @@ async function loadFurniture() {
     FURN.lamps.push(...gr.lamps.map((l) => ({ ...l, level: 0 })));
   } catch (e) { console.error('furniture build error', e); }
   collectLampMats(scene);
-  allColliders = [...house.colliders, ...elevator.colliders, ...family.colliders, ...FURN.colliders, ...siteColliders];
-  allLamps = [...house.lamps, ...FURN.lamps];
+  allColliders = [...house.colliders, ...elevator.colliders, ...family.colliders, ...FURN.colliders, ...siteColliders, ...(typeof designColliders !== 'undefined' ? designColliders : [])];
+  rebuildLamps();
   if (state.sampleFurn === false) setSampleFurniture(false);
   setTime(state.time); renderer.shadowMap.needsUpdate = true;
 }
 let allColliders = [...house.colliders, ...elevator.colliders, ...family.colliders, ...siteColliders];
-let allLamps = [...house.lamps];
+let allLamps = [...house.lamps], designLamps = [];
+// Sample furniture lamps go dark when the sample furniture is hidden; your own design's lights join in.
+// In a room where you designed a false ceiling or lights, the sample ceiling lights go dark.
+let designLitRooms = [];
+const replacedByDesign = (l) => l.type === 'ceiling' && designLitRooms.some((r) => r.level === l.level && l.x > r.x[0] && l.x < r.x[1] && l.z > r.z[0] && l.z < r.z[1]);
+function rebuildLamps() { allLamps = [...house.lamps, ...FURN.lamps.filter((l) => (state.sampleFurn !== false || !(l.level >= 1 && l.level <= 3)) && !replacedByDesign(l)), ...designLamps]; }
 
 // ---------- time of day ----------
 const cWarm = new THREE.Color('#ffb070'), seasonSun = new THREE.Color(), tmpC = new THREE.Color();
@@ -266,7 +271,7 @@ function setTime(t) {
   const em = lampsOn ? (night ? 3.0 : 2.0) : 0.05;
   // Sign and jali carry an emissive map of their artwork. That is not a lamp, and the path tracer
   // would treat a boosted emissiveIntensity as an area light.
-  lampMats.forEach((mm) => { if (!(mm.map && mm.emissiveMap)) mm.emissiveIntensity = em; });
+  lampMats.forEach((mm) => { if (!(mm.map && mm.emissiveMap)) mm.emissiveIntensity = mm.userData.designGlow ? Math.min(em, 1.2) : em; });
   const win = M.glass();
   win.emissive.set('#ffd2a8');
   win.emissiveIntensity = nightWindowGlow(t) * 2.4;
@@ -315,7 +320,7 @@ function assignPool(force) {
     if (!c) { p.intensity = 0; return; }
     p.position.set(c.l.x, c.l.y - 0.05, c.l.z);
     p.color.set(c.on.color || c.l.color || '#ffd9a8');
-    p.intensity = (c.l.type === 'lamp' ? 2.2 : c.l.type === 'pendant' ? 3.0 : 2.4) * c.on.k * (lampsOn ? 1 : 1.6);
+    p.intensity = (c.l.type === 'lamp' ? 2.2 : c.l.type === 'pendant' ? 3.0 : 2.4) * c.on.k * (lampsOn ? 1 : 1.6) * (c.l.scale ?? 1);
     p.distance = c.l.type === 'lamp' ? 4 : 6;
   });
   lights.refresh(lampsOn);
@@ -636,7 +641,9 @@ document.querySelectorAll('#liftPanel button').forEach((b) => (b.onclick = () =>
 
 // mouse look (pointer lock, fallback drag)
 let dragging = false, lastX = 0, lastY = 0;
-const look = (dx, dy, s = 0.0024) => { s *= nav.sensitivity; player.yaw -= dx * s; player.pitch = Math.max(-1.3, Math.min(1.3, player.pitch - dy * s)); };
+let inputLock = false; // a piece of furniture is being dragged
+function setInputLock(v) { inputLock = v; orbit.enabled = !v && state.view === 'doll' && !state.tour; orbitO.enabled = !v && state.view === 'plan'; if (v) dragging = false; }
+const look = (dx, dy, s = 0.0024) => { if (inputLock) return; s *= nav.sensitivity; player.yaw -= dx * s; player.pitch = Math.max(-1.3, Math.min(1.3, player.pitch - dy * s)); };
 renderer.domElement.addEventListener('click', () => { if (state.view === 'walk' && !state.tour && !isTouch && state.started && !(designMode && designMode.isOpen())) renderer.domElement.requestPointerLock?.(); });
 document.addEventListener('mousemove', (e) => {
   if (state.view !== 'walk' || state.tour) return;
@@ -1921,13 +1928,14 @@ addEventListener('resize', () => {
 });
 
 // ---------- design mode (interiors): paint, tiles, wood, stone, wallpaper on any surface ----------
-let designMode = null, designLoading = null, designEnsuring = null;
+let designMode = null, designLoading = null, designEnsuring = null, designColliders = [];
 state.sampleFurn = true;
 function setSampleFurniture(v) {
   state.sampleFurn = v;
   for (const g of FURN.groups) if (g.position.y > 2) g.visible = v;
   for (const c of FURN.colliders) if (c.y0 > 2) c.off = !v;
   cullKey = ''; renderer.shadowMap.needsUpdate = true;
+  rebuildLamps(); assignPool(true);
 }
 function designFloorNow() {
   if (state.view === 'walk') { const k = playerLevel(); return k >= 1 && k <= 3 ? k : null; }
@@ -1968,8 +1976,17 @@ async function ensureDesign() {
           if (state.view === 'walk') { const r = designMode.skins.rooms.find((x) => x.id === designMode.ui.room); goToRoom(n, r); return; }
           state.floor = n; syncFloorChips(); if (state.view === 'doll') setDollCam(); if (state.view === 'plan') setPlanCam(); applyFloorVisibility();
         },
-        setSampleFurniture, sampleFurniture: () => state.sampleFurn,
+        setSampleFurniture, sampleFurniture: () => state.sampleFurn, setInputLock,
+        viewYaw: () => { if (state.view === 'walk') return player.yaw; if (state.view === 'plan') return 0; const d = camera.getWorldDirection(new THREE.Vector3()); return Math.atan2(-d.x, -d.z); },
+        lookPoint: (fl) => (state.view === 'walk' && playerLevel() === fl ? { x: player.x - Math.sin(player.yaw) * 1.5, z: player.z - Math.cos(player.yaw) * 1.5 } : null),
+        onFurnitureChanged: (cols) => { designColliders = cols.slice(); allColliders = [...allColliders.filter((c) => !c.design), ...designColliders]; renderer.shadowMap.needsUpdate = true; },
         onSceneChanged: () => { if (designMode) Object.values(designMode.skins.byFloor).forEach((f) => collectLampMats(f.group)); renderer.shadowMap.needsUpdate = true; },
+        onLampsChanged: (lamps, groups, litRooms = []) => {
+          designLamps = lamps; designLitRooms = litRooms; groups.forEach((g) => collectLampMats(g));
+          lampMats.forEach((mm) => { if (mm.userData.designGlow) mm.emissiveIntensity = lampsOn ? 1.2 : 0.05; });
+          rebuildLamps(); assignPool(true); renderer.shadowMap.needsUpdate = true;
+        },
+        setTimeOfDay: (t) => { $('time').value = t; setTime(t); }, timeOfDay: () => state.time,
         onClose: () => { document.body.classList.remove('designing', 'dcollapsed'); $('btnDesign').classList.remove('on'); },
       });
     } catch (e) { console.error('design mode failed', e); showToast('Design mode could not start. Reload the page.'); $('btnDesign').textContent = 'Design'; return false; }
@@ -1991,19 +2008,27 @@ async function openDesign() {
 }
 $('btnDesign').onclick = () => (designMode && designMode.isOpen() ? designMode.close() : openDesign());
 new MutationObserver(() => document.body.classList.toggle('dcollapsed', $('designPanel').classList.contains('collapsed'))).observe($('designPanel'), { attributes: true, attributeFilter: ['class'] });
-// A short tap (not a drag to look around) on the 3D view picks the surface under it.
+// In design mode a short tap on the 3D view picks the surface under it; pressing on a piece of
+// your furniture selects it and dragging moves it (looking around and orbiting pause meanwhile).
 let tapStart = null;
-renderer.domElement.addEventListener('pointerdown', (e) => { tapStart = { x: e.clientX, y: e.clientY, t: performance.now() }; });
-renderer.domElement.addEventListener('pointerup', (e) => {
+const ndcOf = (e) => (document.pointerLockElement === renderer.domElement ? new THREE.Vector2(0, 0) : new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+  if (!designMode || !designMode.isOpen() || state.tour) return;
+  const fl = designFloorNow(); if (fl) tapStart.piece = designMode.pointerDown(ndcOf(e), activeCam, fl);
+});
+addEventListener('pointermove', (e) => { if (designMode && designMode.dragging()) designMode.pointerMove(ndcOf(e), activeCam); });
+addEventListener('pointerup', (e) => {
+  if (designMode && designMode.dragging()) { designMode.pointerUp(); tapStart = null; return; }
+  if (e.target !== renderer.domElement) return;
   if (!designMode || !designMode.isOpen() || !tapStart || state.tour) return;
   const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y), long = performance.now() - tapStart.t;
-  tapStart = null;
-  if (moved > 8 || long > 600) return;
-  const locked = document.pointerLockElement === renderer.domElement;
-  const ndc = locked ? new THREE.Vector2(0, 0) : new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  const piece = tapStart.piece; tapStart = null;
+  if (moved > 8 || long > 600 || piece) return; // a press on a piece already picked it
   const fl = designFloorNow();
-  if (fl && !designMode.tap(ndc, activeCam, fl)) showToast('Tap a floor, wall or ceiling inside a flat');
+  if (fl && !designMode.tap(ndcOf(e), activeCam, fl)) showToast('Tap a floor, wall or ceiling inside a flat');
 });
+addEventListener('pointercancel', () => { if (designMode && designMode.dragging()) designMode.pointerUp(); });
 
 // ---------- loop ----------
 const clock = new THREE.Clock();
@@ -2073,4 +2098,4 @@ Promise.all([loadFurniture(), extrasReady]).then(() => {
   try { if (localStorage.getItem('kukade-design-v1')) ensureDesign(); } catch { /* storage blocked */ }
 });
 // expose for debugging / automated checks
-window.__kukade = { design: () => designMode, openDesign, goToRoom, setSampleFurniture, extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, cornerSlide, nav, look, resetPlayer, keys, roomAt, updateWalk, elevator, doors, stepDayCycle, setTimeOfDay: (t) => { $('time').value = t; setTime(t); }, lights, openLights, assignPool, lampsOn: () => lampsOn, pool: () => POOL, family, openTalk, closeTalk, sayChoice, talking: () => talking, hold, LITE, gtao, showSettings, interact, focusTarget: () => focus, walkFloor, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders, interiors: () => interiors, familyTick, sfx, liftMirror, rain, setWeather, showTab, goToPerson, enterShot, exitShot, shotPreset, saveShot, shotOn: () => shotOn, renderRoomList, applySound, useItem, openInfo, closeInfo, standUp, infoItem: () => infoItem };
+window.__kukade = { design: () => designMode, activeCam: () => activeCam, openDesign, goToRoom, setSampleFurniture, extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, cornerSlide, nav, look, resetPlayer, keys, roomAt, updateWalk, elevator, doors, stepDayCycle, setTimeOfDay: (t) => { $('time').value = t; setTime(t); }, lights, openLights, assignPool, lampsOn: () => lampsOn, pool: () => POOL, family, openTalk, closeTalk, sayChoice, talking: () => talking, hold, LITE, gtao, showSettings, interact, focusTarget: () => focus, walkFloor, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders, interiors: () => interiors, familyTick, sfx, liftMirror, rain, setWeather, showTab, goToPerson, enterShot, exitShot, shotPreset, saveShot, shotOn: () => shotOn, renderRoomList, applySound, useItem, openInfo, closeInfo, standUp, infoItem: () => infoItem };

@@ -33,9 +33,19 @@ To run it again: put the drawing set in `drawings/`, then `pip install pymupdf s
 
 Every other room matches its drawing label to within 10 mm.
 
-## Beams (not in the model yet)
+## Beams
 
-The structural drawing (`SECOND SLAB KUKADE.pdf`) shows most beams at 230 × 600 mm. Under a beam the clear height is about 2.65 m, not 3.15 m. This matters for false ceilings, tall wardrobes and loft storage. The beams will be added to the model before the ceilings step.
+The structural drawing for the second slab shows most beams at 230 × 600 mm. Almost all of them sit on top of walls, where they cannot be seen. Five stretches cross an open span and show below the ceiling, with their bottom at about 2.70 m (3.30 m floor to floor minus 600 mm). They are in the model and in `design-ceiling.js`:
+
+| Beam | Where |
+|---|---|
+| B37 | between the living room and the kitchen / entrance lobby |
+| B13 | between the kitchen and the entrance lobby |
+| B19 | across the opening of the devghar |
+| B35 | across the passage outside bedroom 3 |
+| B32 | between bedroom 3 and its walk-in wardrobe |
+
+Positions were read from the drawing to about ±50 mm, and the 2nd and 3rd floors are assumed to have the same beams. Check on site before fixing a false ceiling or a tall wardrobe near a beam. The app starts a false ceiling just below a beam (2.65 m) and warns if you raise it.
 
 ## Before ordering anything made to size
 

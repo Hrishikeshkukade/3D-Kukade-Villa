@@ -165,13 +165,14 @@ export function createSkins(THREE, { levelY, floors, levelGroups, sheen = 'sheen
     const meshes = [];
     for (const r of rooms) {
       const [x0, x1] = r.x, [z0, z1] = r.z;
-      const add = (geo, surface, label) => {
+      const add = (geo, surface, label, piece) => {
         const m = new THREE.Mesh(geo, hiMat); m.visible = false; m.receiveShadow = true;
-        m.userData.design = { floor: fl, room: r.id, surface, label }; grp.add(m); meshes.push(m); all.push(m);
+        m.userData.design = { floor: fl, room: r.id, surface, label }; m.userData.piece = piece; grp.add(m); meshes.push(m); all.push(m);
+        return m;
       };
       add(quad([x0, OFF, z1], [x1, OFF, z1], [x1, OFF, z0], [x0, OFF, z0], [0, 1, 0], [[x0, z1], [x1, z1], [x1, z0], [x0, z0]]), 'floor', 'Floor');
       add(quad([x0, CEIL - OFF, z0], [x1, CEIL - OFF, z0], [x1, CEIL - OFF, z1], [x0, CEIL - OFF, z1], [0, -1, 0], [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]), 'ceiling', 'Ceiling');
-      for (const w of r.walls) for (const p of w.pieces) add(wallPiece(w, p), w.id, w.name);
+      for (const w of r.walls) for (const p of w.pieces) add(wallPiece(w, p), w.id, w.name, { w, p });
     }
     byFloor[fl] = { group: grp, meshes };
   }
@@ -196,15 +197,38 @@ export function createSkins(THREE, { levelY, floors, levelGroups, sheen = 'sheen
   }
 
   // assign: (floor, room, surface) → finish object or null
-  function apply(assign) {
+  // assign(floor, room, surface) → finish or null. split(floor, room, surface) → { h: metres,
+  // low: finish } when the wall has a lower part (dado tiles, bathroom tiles) up to height h.
+  function apply(assign, split = () => null) {
     for (const m of all) {
       const { floor, room, surface } = m.userData.design;
       const f = assign(floor, room, surface);
+      const sp = m.userData.piece ? split(floor, room, surface) : null;
+      // the lower part: a child mesh from the floor (or the piece's bottom) up to h
+      let low = m.userData.low;
+      const key = sp && sp.low ? `${sp.h}|${m.userData.piece.p.y0}|${m.userData.piece.p.y1}` : '';
+      if (low && low.userData.key !== key) { m.remove(low); low.geometry.dispose(); low = m.userData.low = null; }
+      if (key && sp.h > m.userData.piece.p.y0 + 0.001) {
+        const { w, p } = m.userData.piece;
+        if (!low) { low = new THREE.Mesh(wallPiece(w, { ...p, y1: Math.min(p.y1, sp.h) }), hiMat); low.userData.key = key; low.userData.design = m.userData.design; low.receiveShadow = true; m.add(low); m.userData.low = low; }
+        low.material = material(sp.low); low.visible = true;
+        // the upper finish (or nothing) above h
+        if (p.y1 > sp.h + 0.001) {
+          const ukey = `u${sp.h}`;
+          if (m.userData.ukey !== ukey) { m.userData.full = m.userData.full || m.geometry; m.geometry = wallPiece(w, { ...p, y0: Math.max(p.y0, sp.h) }); m.userData.ukey = ukey; }
+        }
+        if (f) { m.material = material(f); m.visible = true; }
+        else { m.material = hidden; m.visible = true; }
+        continue;
+      }
+      if (m.userData.ukey) { m.geometry.dispose(); m.geometry = m.userData.full; m.userData.ukey = null; }
       if (f) { m.material = material(f); m.visible = true; m.castShadow = false; }
       else { m.material = hiMat; m.visible = false; }
       m.userData.highlight = false;
     }
   }
+  // An invisible material: the mesh must stay "visible" so its lower-part child is drawn.
+  const hidden = new THREE.MeshBasicMaterial({ visible: false });
 
   let hi = [];
   function highlight(floor, room, surfaces) {
@@ -220,7 +244,7 @@ export function createSkins(THREE, { levelY, floors, levelGroups, sheen = 'sheen
   const ray = new THREE.Raycaster();
   function pick(ndc, camera, floor) {
     ray.setFromCamera(ndc, camera);
-    const hits = ray.intersectObjects(byFloor[floor]?.meshes || [], false);
+    const hits = ray.intersectObjects(byFloor[floor]?.meshes || [], true);
     // Faces seen from behind are the other side of a wall: skip them.
     for (const h of hits) { if (h.face && h.face.normal.dot(ray.ray.direction) < 0) return { ...h.object.userData.design, point: h.point }; }
     return null;

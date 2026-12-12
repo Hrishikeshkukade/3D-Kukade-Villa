@@ -1,0 +1,23 @@
+version: Version 2026-12-12 · Design mode 2: furniture, kitchen, bath, ceilings, lights, looks, shopping list, PDF
+OK   one look to start with
+OK   “New look” copies the current one (Look 2)
+OK   changing look 2 changes the 3D floor
+OK   differences listed: On the 1st floor it differs from “My design” in: Living Room + Dining.
+OK   ⇄ flips back to the first look, and the 3D view follows
+OK   ⇄ again shows look 2
+OK   look renamed
+OK   Shopping list tab opens
+OK   paint for the living walls: 6 L (38.92 m² × 2 coats ÷ 14.5 m²/L + 10% = 6 L. Plus primer and putty for the same area (ask your painter).)
+OK   teak floor: 30.96 m² (28.15 m² + 10% for cutting = 30.96 m² ≈ 133 pieces of 195 × 1200 mm (boxes: pieces per box differ by brand))
+OK   the marble of the other look is not on this list
+OK   sofa listed: 2100 × 900 × 850 mm, Beige fabric
+OK   total of the priced lines: Total so far: ₹48,120 · 2 of 4 lines have a price. Type the price you are quoted
+OK   CSV downloaded (7 rows)
+OK   Print / save as PDF builds the report (7 kB: room plans, finishes, list)
+OK   the page goes back to normal after printing
+OK   look deleted with two taps
+OK   Undo brings the deleted look back
+OK   looks and prices are saved in this browser
+OK   no page errors (0) 
+OK   phone: tabs and list fit the screen (tab height 42 px)
+OK   phone: no page errors (0) 
