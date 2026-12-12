@@ -8,12 +8,22 @@ python3 -m http.server 8737
 Open http://localhost:8737 (needs internet once for three.js from the jsDelivr CDN).
 
 ## Controls
-- **Walk**: click the scene to look with the mouse; W A S D or the arrow keys to move; Shift to walk faster; Esc to free the mouse. On a phone, use the left stick to move and drag on the right side to look. You start on the main road and can walk through the gate and up the stairs to every floor and the terrace.
-- **Dollhouse**: drag to rotate, scroll to zoom, right-drag to pan. The floor chips choose how many floors are shown; tick "Show selected floor only" to see one floor on its own.
-- **Plan**: top-down view with room names and sizes, for each floor.
-- **Start Tour**: 19 stops with room info and pause, previous, next and exit buttons. It ends on the dollhouse.
-- **Style**: Modern Minimalist / Scandinavian / Warm Luxury (only the interiors change).
-- **Time of day**: 6:00–22:00, with Morning / Afternoon / Sunset / Night buttons. Interior lights come on in the evening.
+- **Walk**: click the scene to look with the mouse; W A S D or the arrow keys to move; Shift to walk faster; Esc to free the mouse. On a phone, use the left stick to move, drag on the right side to look, or the ◀ ▶ ▲ ▼ and Run buttons. You start on the main road and can walk through the gate and up the stairs or take the lift to every floor and the terrace.
+- **E (or tap the prompt)** uses whatever is in front of you: the lift, a door, a light switch, a family member, the TV, fridge, wardrobe, curtains, a bedside lamp, the sofa or bed. A card shows what the piece is (size, material) and its other actions.
+- **Lift**: face the lift door and press E to call it. Inside, G, 1, 2, 3 or T picks a floor; O opens and C closes the doors.
+- **Family**: nine family members by role (no names). Face someone and press E to talk; pick what to say with the buttons or keys 1 to 3. They also come up to you, or call you over from their seat.
+- **P**: screenshot mode (interface hidden, preset views, Save picture). Esc leaves it.
+- **Dollhouse**: drag to rotate, scroll to zoom, right-drag to pan. **Plan**: top-down plan with room names and sizes.
+- **Start Tour**: 19 stops with room info; it ends on the dollhouse.
+
+## Control panel (☰)
+- **Scene**: interior style (Minimalist, Scandinavian, Warm Luxury, Japandi), time of day (Morning, Afternoon, Evening, Sunset, Night or the slider), automatic day cycle and its speed, weather (Clear, Cloudy, Rain), floors.
+- **Walk**: walking speed, mouse sensitivity, head bob, on-screen controls.
+- **Lift**: call the lift to any floor, live status, lift sounds.
+- **Family**: show family members, let them come to talk to you, list of everyone with "Go to".
+- **Rooms**: every room's lights per floor (Auto, On, Off), all off / all auto, open or close all doors. Each room also has a wall switch beside its door with brightness and colour.
+- **Sound & view**: volume, mute, footsteps, interface size, reduced motion, screenshot mode.
+Settings are remembered in this browser. Phones get lighter graphics automatically (`?full` or `?lite` in the address overrides it).
 
 ## Source of truth
 All geometry is in `layout.js` (metres). It was extracted from the vector data of the final drawings (`KUKADE WD SET.pdf`, 15 sheets), not traced by eye. `DRAWINGS_SPEC.md` lists the levels, rooms, door/window schedule, columns and facade notes that were read from the sheets.
@@ -27,7 +37,11 @@ All geometry is in `layout.js` (metres). It was extracted from the vector data o
 - **Camera button** (top bar): experimental path-traced Photo mode with a "Save 4K image" button. Lighting works, but some materials get the wrong colour or texture, and the 4K save has not been tested.
 
 ## Files
-`layout.js` geometry · `house.js` architecture, collision and walk heights · `furniture.js` interiors and themes · `mats.js` procedural textures · `app.js` lighting, views, walking, tour, Photo mode and UI.
+`layout.js` geometry · `house.js` architecture, collision, walk heights and door leaves · `furniture.js` interiors, themes and usable-piece hotspots · `mats.js` procedural textures · `app.js` lighting, views, walking, tour, weather, Photo and screenshot modes, UI.
+Smart villa modules: `elevator.js` + `elevator-logic.js` (lift), `doors.js` (hinged doors), `lights.js` (room switches), `interiors.js` (TV, fridge, wardrobes, curtains, lamps, sit and lie), `family.js` (family members, conversations, walking up to you), `sfx.js` (synthesised sounds), `audio.js` (ambience), `nav-settings.js` (saved settings).
+
+## Tests
+`npm test` runs the unit tests. Browser checks run the real app in headless Chromium: `npm run test:e2e:phaseFGHI`, `test:e2e:phaseJKL`, `test:e2e:phaseD`, `test:e2e:phaseE`, `test:e2e:mobile` and the others in `package.json` (about 5 minutes to load each with software graphics). `node test/e2e/perf.mjs` reports draw calls and triangles. Results are in `TEST_REPORT.md`.
 
 ## Photoreal film pipeline (Blender / Cycles)
 Shortcut: `python3 render_film.py --blender <path to Blender>` builds the project, renders horizontal and vertical frames and writes both MP4s into `renders/` (resumable; see its header for options).

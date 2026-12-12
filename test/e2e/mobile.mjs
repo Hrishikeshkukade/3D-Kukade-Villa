@@ -53,7 +53,7 @@ await shot('2_walk_settings_closed');
 await page.tap('#btnPanel', { timeout: 60000 });
 const pOpen = await vis('#panel'), pb = await box('#panel');
 check(pOpen && inside(pb), `☰ opens settings, fully on screen (${Math.round(pb.w)}×${Math.round(pb.h)})`);
-await page.evaluate(() => { document.getElementById('walkSet').open = true; });
+await page.evaluate(() => { window.__kukade.showTab('walk'); });
 await shot('3_settings_open');
 await page.tap('#panelClose', { timeout: 60000 });
 check(!(await vis('#panel')), '✕ closes settings');

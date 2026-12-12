@@ -1,0 +1,21 @@
+--- desktop (full graphics) ---
+Road, looking at the villa: 1642 draw calls, 1015k triangles, 545 geometries, 90 textures (one frame 1838 ms in software)
+FAIL Road, looking at the villa: draw calls under 1,500 (1642)
+1st floor living room: 802 draw calls, 638k triangles, 554 geometries, 90 textures (one frame 1075 ms in software)
+OK   1st floor living room: draw calls under 1,500 (802)
+2nd floor with 4 family members: 793 draw calls, 651k triangles, 561 geometries, 90 textures (one frame 1069 ms in software)
+OK   2nd floor with 4 family members: draw calls under 1,500 (793)
+Inside the lift (mirror on): 976 draw calls, 911k triangles, 561 geometries, 90 textures (one frame 1766 ms in software)
+OK   Inside the lift (mirror on): draw calls under 1,500 (976)
+OK   switching style 4 times: geometries 561 → 559 (no build-up), undefined room items rebuilt, JS heap 62 MB
+OK   desktop: console errors: none
+--- lite (LITE graphics) ---
+Road, looking at the villa: 1097 draw calls, 677k triangles, 545 geometries, 84 textures (one frame 1293 ms in software)
+OK   Road, looking at the villa: draw calls under 1,500 (1097)
+1st floor living room: 410 draw calls, 320k triangles, 554 geometries, 84 textures (one frame 610 ms in software)
+OK   1st floor living room: draw calls under 1,500 (410)
+2nd floor with 4 family members: 406 draw calls, 326k triangles, 561 geometries, 84 textures (one frame 581 ms in software)
+OK   2nd floor with 4 family members: draw calls under 1,500 (406)
+Inside the lift (mirror on): 653 draw calls, 608k triangles, 561 geometries, 84 textures (one frame 1134 ms in software)
+OK   Inside the lift (mirror on): draw calls under 1,500 (653)
+OK   lite: console errors: none

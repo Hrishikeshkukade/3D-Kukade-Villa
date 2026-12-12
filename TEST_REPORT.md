@@ -338,3 +338,129 @@ Screenshots of every family member, talking to Mom, and the Dollhouse with your 
 
 - How they look on your screen. They are stylised figures, not photo-real people.
 - Real conversations with choices, family members coming up to talk on their own, and walking around the flat are Phase J.
+
+## Phases F to N: the smart villa in one pass (2026-12-11)
+
+You asked for all remaining phases in one go, tested as I went, in one pull request. Each feature below was checked in the real app with real key presses and clicks.
+
+### F. Doors
+
+- 39 hinged doors across the building: the main doors, 10 bedroom doors, 21 bathroom doors and 5 double doors. They start open, as drawn.
+- Face a door and press E (or tap): "E · Close the bedroom door". It swings shut in 0.7 s with a latch click and thud, and blocks you. E opens it again and you can walk through.
+- A door will not shut on you while you stand in the doorway ("Step out of the doorway first").
+
+### G. Room lights
+
+- A switch beside every room's door (36 switches, 12 rooms per flat). Face it and press E: a small panel for that room with Auto (on after dusk, as before) / On / Off, brightness (20 to 150 %) and colour (warm, neutral, cool). The switch rocker glows when the room is lit.
+- The scene still uses 8 real lights (kept light for an Intel UHD laptop); the switches decide which lamps may use them, how bright and what colour.
+
+### H. Day and night
+
+- Time buttons: Morning, Afternoon, **Evening** (new), Sunset, Night, plus the slider.
+- **Automatic day cycle** (Scene tab): the clock runs from 6:00 to 22:00 and starts again, at 1 hour = 2 min, 30 s or 8 s. Sun, sky, exposure, window glow and the Auto lamps follow it.
+
+### I. Room interactions
+
+In every flat (26 pieces per flat), face a piece and press E:
+- **TV**: on and off, showing a drawn nature programme (no video files).
+- **Fridge**: the door swings open and the inside lights up.
+- **Wardrobes**: both doors open, clothes inside.
+- **Curtains**: close and open across the window.
+- **Bedside lamps**: on and off at the lamp itself, with a real light, even in daytime.
+- **Sofa and armchair**: sit down; **bed**: lie down (you look at the ceiling) or sit on it. Any move key stands you up.
+- **Card** for every listed piece: name, room, floor, size, material, description and its actions (for example "Lie down" and "Sit on the bed").
+
+### J. Family life and sound
+
+- **Conversations**: every family member has a greeting and three things you can say, each with an answer that fits the role (Mom: ginger tea, what is for dinner; Brother: a game; Little Sister: hide and seek). Click, tap or press 1 to 3.
+- **They come to you**: when you are on their floor and stay a few seconds, a standing family member walks up to you (only on a straight path that is clear of furniture and walls), stops about 1.25 m away and starts talking, with a soft "hey" sound. Seated people (Dad, the uncles) call you over when you come near instead of getting up. After the chat, or if you walk away, they walk back to their place, and they wait over a minute before coming again. They never interrupt you in the lift, while sitting, or while a card or panel is open. There is a switch to turn this off (Family tab).
+- **Sounds**: footsteps for you and for family members walking, door latch and thud, switch clicks, rain. Master **volume**, **mute** and a footsteps switch (Sound & view tab) also control the outdoor birds, wind and traffic.
+
+### K. Weather, mirror, screenshots
+
+- **Weather** (Scene tab): Clear, Cloudy (grey sky, soft sun, more haze), Rain (darker, falling rain around you outside, quieter rain sound indoors, where the rain itself is hidden).
+- **Lift mirror**: the mirror in the lift car now shows a real reflection. To keep the laptop fast it is only drawn while you are inside the car.
+- **Screenshot mode**: press P or "📷 Screenshot mode". The interface disappears; a small bar offers Front, Corner, Top, Living room, Terrace and My view, and **Save picture** downloads a PNG. Esc or ✕ leaves it.
+
+### L. Control panel
+
+The ☰ panel now has six tabs: **Scene** (style, time, day cycle, weather, floors), **Walk** (speed, sensitivity, head bob, on-screen controls), **Lift** (call to any floor, live status, sounds), **Family** (show, come to talk, everyone with a "Go to" button), **Rooms** (lights per room and floor, all off / all auto, open or close all doors), **Sound & view** (volume, mute, footsteps, interface size 85 to 130 %, reduced motion, screenshot mode). All settings are remembered.
+
+### Files
+
+- New: `doors.js`, `lights.js`, `interiors.js`, `test/e2e/phaseFGHI.mjs`, `test/e2e/phaseJKL.mjs`, `test/e2e/perf.mjs`.
+- Changed: `app.js`, `index.html`, `style.css`, `house.js` (door leaves and their colliders), `furniture.js` (usable-piece hotspots, curtains that can move), `family.js` (conversations, walking up to you), `sfx.js`, `audio.js` (volume), `elevator.js` (mirror position), `nav-settings.js`, `README.md`.
+- Tests updated for the tabbed panel: `test/e2e/lift-call.mjs`, `mobile.mjs`, `phaseC.mjs`, `harness.mjs` (older checks turn "come to talk" off so nobody interrupts them), `test/nav-settings.spec.mjs`.
+
+### Results (final code, 2026-12-11)
+
+`npm run test:e2e:phaseFGHI` (new): **PASS, 37 / 37**.
+
+| Check | Result |
+|---|---|
+| Doors | 39 doors, all open at the start. Facing the 1st-floor bedroom door: "E · Close the bedroom door". E closes it, walking into it stops you; E opens it and you walk through. It will not close while you stand in the doorway |
+| Light switches | 36 switches, 12 rooms per flat. "E · Control lights (Living Room + Dining)" opens its panel. Night, Auto: 5 lights lit in the room; Off: 0. On at 50 % cool, then 150 %: three times brighter, cool colour. Midday On: 8 lit; Auto: 0 |
+| Day and night | Evening button. Day cycle at 8 s per hour: 1.2 s moves 17:00 to 17:09. After 22:00 it goes back to 6:00. Lamps on at night, off at 13:00 |
+| TV | "E · Turn TV on" in front of it, E turns it on with the card (2.60 × 0.46 × 3.00 m, oak veneer unit, 65-inch screen); E again turns it off |
+| Fridge, wardrobe, curtains | Fridge door opens and closes; "E · Open the wardrobe" opens both doors; curtains close across the window and open again |
+| Bedside lamp | On at 13:00: glow and a real light |
+| Sit and lie | Sofa: eye height 5.65 m → 5.21 m, card offers "Stand up", W stands you up. Bed card: "Lie down", "Sit on the bed"; lying looks at the ceiling |
+| Card | Dining table: 1.91 × 1.80 × 0.92 m, oak veneer |
+| Every flat | 26 usable pieces on each of the 3 floors |
+| Console | Only the blocked web font |
+
+`npm run test:e2e:phaseJKL` (new): **PASS, 31 / 31**.
+
+| Check | Result |
+|---|---|
+| Talking to Mom | Greeting plus 3 choices. "Yes please, with ginger" → "Ginger tea, coming up…"; key 3 → "Dal, rice and your favourite bhaji…" |
+| Everyone | All 9 members have 3 choices with answers |
+| Brother comes to you | From 3.5 m away he walked up in 7.6 s and stopped 1.26 m from you; 361 positions on his path checked, none inside furniture or walls. He opened the conversation ("Hey! I was about to come up and find you.") with the "hey" sound |
+| Going home | After the chat he walked back to his spot (within 1.4 cm) and did not come again straight away |
+| Dad | Seated, he calls you over when you come near |
+| Footsteps | 3 steps in 2 s of walking |
+| Panel | 6 tabs, each shows only its section. Lift tab "3" calls the lift, status shows "3 · waiting". Family list: 9 people; "Go to" Mom puts you in front of her ("Talk to Mom"). Rooms: 12 rooms listed on the 1st floor; one room set to Off, then All off. Close all doors closed 39, Open all opened them |
+| Sound & view | Volume 30 % and mute applied and remembered; interface 120 %; reduced motion |
+| Weather | Sun at 11:00: clear 3.50, cloudy 1.22, rain 0.52. Rain falls outside and is hidden indoors |
+| Lift mirror | Drawn inside the car, off outside |
+| Screenshot mode | P hides the interface; Corner preset; Save picture downloaded a 1.4 MB PNG; Terrace preset puts you on the terrace; Esc brings the interface back |
+| Console | Only the blocked web font |
+
+Regression, every earlier browser check on the new code:
+
+| Check | Result |
+|---|---|
+| `test:e2e:phaseB` (stairs, all floors up and down) | PASS |
+| `test:e2e:phaseC` (walls, furniture, settings, reset) | PASS, 26 / 26. One check walks to the 3rd-floor kitchen counter, where Aunty now stands; the check hides the family for its wall and furniture walks |
+| `test:e2e:walkway` | PASS, 30 / 30 |
+| `test:e2e:phaseD` (lift) | PASS, 30 / 30 |
+| `test:e2e:liftcall` | PASS, 34 / 34. The "far from the lift" check now accepts another prompt (Mom stands in front of that spot), as long as it is not the lift's |
+| `test:e2e:phaseE` (family) | PASS, 31 / 31 |
+| `test:e2e:mobile` upright and sideways | PASS, 29 / 29 each |
+| `npm test` | 75 / 75 |
+
+### Performance (Phase M)
+
+`node test/e2e/perf.mjs` counts draw calls and triangles for one frame at four spots, with full graphics and with the phone (LITE) graphics, and compares with the version merged before this work (PR 9). The cloud browser draws in software, so frame times here say nothing about your laptop; the counts are what matter.
+
+| Spot | Before (PR 9) | After | After, phone graphics |
+|---|---|---|---|
+| Road, looking at the villa | 1,642 calls, 1,015k triangles | 1,630 calls, 1,004k triangles | 1,089 calls |
+| 1st floor living room | 802 calls | 860 calls | 439 calls |
+| 2nd floor with 4 family members | 793 calls | 979 calls | 499 calls |
+| Inside the lift | 976 calls (flat grey mirror) | 1,278 calls (real mirror) | 944 calls |
+
+What was optimised:
+- The lift mirror at first tripled the cost inside the car (3,142 calls). It is now drawn once per frame (the ambient-occlusion pass was drawing it a second time) and only sees the car and its own floor, not furniture, people, the street or other floors.
+- Light switches, door leaves, curtains and room details are separate pieces (they move), so while you walk only your own floor's are drawn. From the road the villa now costs slightly less than before.
+- Switching interior style 4 times leaves the geometry count where it was (666 → 660), so nothing builds up in memory.
+
+The test's own target of under 1,500 draw calls with full graphics is missed on the road view, as it was before this work (1,642). With phone graphics every spot is under 1,500. Logs: `docs/screenshots/phaseM/perf-before.txt` and `perf-log.txt`.
+
+Pictures: doors, lights, TV, fridge, wardrobe, curtains, lamp, sitting and lying in `docs/screenshots/phaseFGHI/`; Brother walking up, the talk panel with choices, rain, cloudy sky, lift mirror, screenshot mode, a saved picture and every panel tab in `docs/screenshots/phaseJKL/`.
+
+### Not tested here (please check by hand)
+
+- How smooth it feels on your laptop and phone, and how the sounds sound (the cloud browser has no speakers or real graphics card).
+- The downloaded picture on a phone (iPhone Safari may open it in a new tab instead of saving it).
+- Reading every conversation line; I checked that each of the 27 answers exists and fits the role, not every line on screen.

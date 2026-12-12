@@ -202,11 +202,18 @@ function wireTime() {
   };
 }
 
+// Master volume for the ambience (Phase J): 0..1, and mute. Applied live.
+let ambVol = 1;
+export function setAmbienceVolume(v) {
+  ambVol = Math.max(0, Math.min(1, v));
+  const m = session?.master; if (!m || !ctx) return;
+  const now = ctx.currentTime; m.gain.cancelScheduledValues(now); m.gain.setValueAtTime(m.gain.value, now); m.gain.linearRampToValueAtTime(0.85 * ambVol, now + 0.2);
+}
 function buildGraph() {
   const now = ctx.currentTime;
   const master = keep(ctx.createGain());
   master.gain.setValueAtTime(0, now);
-  master.gain.linearRampToValueAtTime(0.85, now + 1.1);
+  master.gain.linearRampToValueAtTime(0.85 * ambVol, now + 1.1);
   master.connect(ctx.destination);
   session.master = master;
 

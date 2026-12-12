@@ -10,7 +10,9 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const NM = path.join(root, 'node_modules');
 const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' };
 
-export async function openApp({ width = 1280, height = 720, startWalk = true, mobile = false, scale = 1 } = {}) {
+// familyLife: let family members walk up to you on their own (Phase J). Off by default so older
+// checks are not interrupted by someone starting a conversation.
+export async function openApp({ width = 1280, height = 720, startWalk = true, mobile = false, scale = 1, familyLife = false, query = '' } = {}) {
   const srv = http.createServer((req, res) => {
     const p = path.join(root, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
     if (!p.startsWith(root)) { res.writeHead(403); return res.end(); }
@@ -31,9 +33,10 @@ export async function openApp({ width = 1280, height = 720, startWalk = true, mo
     route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(f) });
   });
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-  await page.goto(`http://localhost:${port}/index.html`);
+  await page.goto(`http://localhost:${port}/index.html${query}`);
   await page.waitForFunction(() => window.__kukade && !document.getElementById('btnStart').disabled, null, { timeout: 600000, polling: 1000 });
   await page.evaluate(() => window.__kukade.extrasReady);
+  if (!familyLife) await page.evaluate(() => window.__kukade.family.setApproach?.(false));
   if (startWalk) await (mobile ? page.tap('#btnStart') : page.click('#btnStart'));
   await page.waitForTimeout(500);
   const close = async () => { await browser.close(); srv.close(); };

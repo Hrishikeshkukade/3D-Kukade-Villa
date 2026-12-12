@@ -1,0 +1,38 @@
+version: Version 2026-12-11 · Phases F-N smart villa
+OK   F: 39 doors, all start open (main 3, bedroom 10, bathroom 21, double 5)
+OK   F: free floor on both sides of the 1st-floor bedroom door (2)
+OK   F: facing the bedroom door shows "Close the bedroom door"
+OK   F: E closes it (open false, collider on true)
+OK   F: walking into the shut door stops you (6.32, 8.60)
+OK   F: E opens it again and you walk through (7.63, 8.60)
+OK   F: a door does not close on you while you stand in the doorway
+OK   F: main door found on floor 1 at 8.60, 6.03
+OK   G: 36 switches; 1st floor rooms: Kitchen, Kitchen Store, Utility, Living Room + Dining, Bedroom 2, Attached Toilet (Bedroom 2), Powder Room, Walk-in Wardrobe (Bedroom 3), Master Bedroom, Toilet (Bedroom 3), Walk-in Wardrobe (Master), Toilet (Master)
+OK   G: facing the Living Room + Dining switch: "Control lights (Living Room + Dining)"
+OK   G: E opens the light panel for "Living Room + Dining"
+OK   G: night, Auto: 5 lights lit in Living Room + Dining; Off: 0
+OK   G: On + 50% cool: {"i":1.2,"c":"#e4eeff"}; 150%: {"i":3.6,"c":"#e4eeff"}
+OK   G: midday, On: 8 lit; back to Auto: 0
+OK   G: Close hides the light panel
+OK   H: time chips: Morning, Afternoon, Evening, Sunset, Night
+OK   H: day cycle at 8 s per hour: 1.2 s moves 17:00 to 17.150 h (label 17:09)
+OK   H: after 22:00 the cycle wraps to the morning (6)
+OK   H: lamps come on at night (true) and are off at 13:00 (false)
+OK   I: 1st floor has 26 usable pieces: bed, chair, curtain, fridge, info, side, sofa, tv, wardrobe
+OK   I: in front of the TV: "Turn TV on · TV and media unit"
+OK   I: E turns the TV on (screen true); card "TV and media unit" · Living Room + Dining · 1st floor · 2.60 × 0.46 × 3.00 m (w × d × h) · oak veneer unit, 65-inch screen
+OK   I: E again turns it off
+OK   I: fridge door opens (hinge -1.90 rad), lit inside
+OK   I: fridge door closes
+OK   I: "Open the wardrobe · Wardrobe" → leaves -1.75, 1.75 rad
+OK   I: curtains close (stack stretch 1,1 → 2.78,2.78)
+OK   I: curtains open again
+OK   I: bedside lamp on at 13:00: glow true, real light true
+OK   I: sit on the sofa: eye 5.65 → 5.21 m
+OK   I: card while sitting: Sit down, Stand up
+OK   I: pressing W stands you up (eye 5.66 m)
+OK   I: bed card: King-size bed · 1.90 × 2.14 × 1.07 m (w × d × h) · actions Lie down, Sit on the bed
+OK   I: lie down: eye 4.89 m, looking up
+OK   I: inspect "Dining table": 1.91 × 1.80 × 0.92 m (w × d × h), oak veneer
+OK   I: same pieces in every flat: 26, 26, 26
+OK   console errors (other than blocked web fonts): none

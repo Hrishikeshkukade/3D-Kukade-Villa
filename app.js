@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -15,7 +16,7 @@ import { buildHouse, groundHeight, roomAt, mergeByMaterial } from './house.js';
 import { attachExtras } from './extras.js';
 import { buildSite, colliders as streetColliders } from './site.js';
 import { nightWindowGlow } from './glow.js';
-import { startAmbience } from './audio.js';
+import { startAmbience, setAmbienceVolume } from './audio.js';
 import { TOUR_SCRIPT } from './tour-script.js';
 import { formatLabel } from './measure.js';
 import { sunTint } from './seasons.js';
@@ -24,10 +25,14 @@ import { sunPosition } from './daylight.js';
 import { loadNav, saveNav } from './nav-settings.js';
 import { createElevator } from './elevator.js';
 import { createFamily } from './family.js';
+import { createDoors } from './doors.js';
+import { createInteriors } from './interiors.js';
+import { createLights, LIGHT_COLORS } from './lights.js';
+import * as sfx from './sfx.js';
 
 const $ = (id) => document.getElementById(id);
 // Shown on the welcome card, so a stale browser cache is easy to spot after an update.
-export const BUILD = '2026-12-11 · Phase E family';
+export const BUILD = '2026-12-11 · Phases F-N smart villa';
 $('build').textContent = 'Version ' + BUILD;
 const lv = L.levelY;
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -113,7 +118,7 @@ const photoLights = [];
 for (let i = 0; i < 8; i++) { const p = new THREE.PointLight('#ffd9a8', 0, 7, 2); p.castShadow = false; scene.add(p); POOL.push(p); }
 
 // ---------- build ----------
-const state = { view: 'walk', floor: 1, isolate: false, theme: 'minimal', time: 10, started: false, tour: null };
+const state = { view: 'walk', floor: 1, isolate: false, theme: 'minimal', time: 10, started: false, tour: null, weather: 'clear' };
 applyTheme(L.THEMES[state.theme]);
 const house = buildHouse();
 // Extras load asynchronously. Their lamps and materials must be collected after they exist,
@@ -135,12 +140,41 @@ scene.add(house.site);
 const elevator = createElevator(THREE, { levelY: lv, config: { sound: loadNav().liftSound } });
 scene.add(elevator.group);
 elevator.landingGroups.forEach((g, f) => house.levels[f].add(g));
+// Lift mirror (Phase K): a real reflection, drawn only while you are inside the car.
+const liftMirror = (() => {
+  const m = elevator.mirror; if (!m) return null;
+  const w = m.x1 - m.x0, h = m.y1 - m.y0, res = LITE ? 256 : 512;
+  const r = new Reflector(new THREE.PlaneGeometry(w, h), { textureWidth: res, textureHeight: Math.round(res * h / w), color: 0xc4ccd0, clipBias: 0.003 });
+  r.position.set((m.x0 + m.x1) / 2, (m.y0 + m.y1) / 2, m.z - 0.003); r.rotation.y = Math.PI; r.visible = false; r.name = 'lift-mirror';
+  elevator.car.add(r);
+  // The mirror only sees the car and the landing in front of it: draw just this floor (and no
+  // street, trees or other floors) for the reflection, which halves its cost.
+  const draw = r.onBeforeRender.bind(r);
+  r.onBeforeRender = (rend, sc, cam) => {
+    // once per frame: the ambient-occlusion pass draws the scene a second time
+    if (r.userData.frame === frameNo) return; r.userData.frame = frameNo;
+    const k = levelOf(elevator.logic.y + 0.05);
+    // furniture, people and room details are behind the lobby walls: the mirror cannot see them
+    const hide = [house.site, rain, ...house.levels.filter((g, n) => n !== k), ...FURN.groups, ...family.people.map((p) => p.rig.root),
+      ...lights.switches.map((s) => s.group), ...doors.doors.flatMap((d) => d.leaves.map((l) => l.pivot))];
+    const keep = hide.map((o) => o.visible);
+    hide.forEach((o) => (o.visible = false));
+    try { draw(rend, sc, cam); } finally { hide.forEach((o, i) => (o.visible = keep[i])); }
+  };
+  return r;
+})();
 // The family (Phase E). Each person hangs on their floor's level group so they hide with it.
 const family = createFamily(THREE, { levelY: lv, config: { enabled: loadNav().family } });
 family.people.forEach((p) => house.levels[p.floor].add(p.rig.root));
+// Doors (Phase F): main, bedroom and bathroom doors swing open and shut.
+// Room lights (Phase G): a switch beside every room's door.
+const lights = createLights(THREE, { roomAt, levelY: lv });
+lights.switches.forEach((s) => house.levels[s.level].add(s.group));
+const doors = createDoors(house.doors, { levelOf: (y) => (y < 2.5 ? 0 : Math.max(1, Math.min(4, Math.round((y - 4.05) / 3.3) + 1))) });
 const lampMats = new Set(), allMats = new Set();
 let envFactor = 1;
 let FURN = { groups: [], colliders: [], lamps: [] };
+let interiors = null; // Phase I: TV, fridge, wardrobes, curtains, bedside lamps, sit and lie
 let furnitureMod = null;
 
 function collectLampMats(root) {
@@ -155,13 +189,20 @@ async function loadFurniture() {
   FURN = { groups: [], colliders: [], lamps: [] };
   try {
     const flat = furnitureMod.buildFurniture(THREE, L, state.theme);
+    // Curtain stacks move (Phase I): merge each on its own and keep it out of the big merge.
+    const stacks = []; flat.group.traverse((o) => { if (o.userData.curtainStack) stacks.push(o); });
+    for (const st of stacks) { mergeByMaterial(st); st.children.forEach((c) => (c.userData.noMerge = true)); }
     mergeByMaterial(flat.group);
+    const furnGroups = {}, floorLamps = {};
     for (const n of L.LEVELS.flatFloors) {
       const g = n === 1 ? flat.group : flat.group.clone();
-      g.position.y = lv(n); house.levels[n].add(g); FURN.groups.push(g);
+      g.position.y = lv(n); house.levels[n].add(g); FURN.groups.push(g); furnGroups[n] = g; floorLamps[n] = [];
       for (const c of flat.colliders) FURN.colliders.push({ ...c, y0: c.y0 + lv(n), y1: c.y1 + lv(n) });
-      for (const l of flat.lamps) FURN.lamps.push({ ...l, y: l.y + lv(n), level: n });
+      for (const l of flat.lamps) { const c = { ...l, y: l.y + lv(n), level: n }; FURN.lamps.push(c); floorLamps[n].push(c); }
     }
+    if (interiors) interiors.dispose();
+    closeInfo();
+    interiors = createInteriors(THREE, { hotspots: flat.hotspots, floors: L.LEVELS.flatFloors, levelY: lv, floorGroups: house.levels, furnGroups, floorLamps, roomAt, lampLit: (l) => !!lights.lampLight(l, lampsOn) });
     const gr = furnitureMod.buildGround(THREE, L, state.theme);
     mergeByMaterial(gr.group); house.levels[0].add(gr.group); FURN.groups.push(gr.group);
     FURN.colliders.push(...gr.colliders);
@@ -203,9 +244,18 @@ function setTime(t) {
   if (night) { skyU.top.value.copy(SKY.nT); skyU.hor.value.copy(SKY.nH); skyU.sunCol.value.set('#000000'); }
   else { skyU.top.value.copy(SKY.dayT).lerp(SKY.setT, warm); skyU.hor.value.copy(SKY.dayH).lerp(SKY.setH, warm); skyU.sunCol.value.copy(tmpC); }
   skyU.ground.value.set(night ? '#0b0f14' : '#5d6a4c').multiplyScalar(night ? 1 : 0.35 + 0.65 * Math.min(1, k * 2));
+  // Weather (Phase K): clouds grey the sky and soften the sun; rain darkens more and thickens the haze.
+  const W = WEATHER[state.weather] || WEATHER.clear;
+  if (W.grey > 0) {
+    tmpC.set(night ? '#0c1018' : '#9aa3ab'); skyU.top.value.lerp(tmpC, W.grey);
+    tmpC.set(night ? '#151a22' : '#b9c0c6'); skyU.hor.value.lerp(tmpC, W.grey);
+    skyU.sunCol.value.multiplyScalar(1 - W.grey * 0.85);
+  }
   scene.fog.color.copy(skyU.hor.value).multiplyScalar(night ? 0.8 : 0.97);
-  scene.fog.density = night ? 0.009 : 0.0065 - 0.002 * k;
+  scene.fog.density = (night ? 0.009 : 0.0065 - 0.002 * k) * W.fog;
+  sun.intensity *= W.sun;
   hemi.intensity = night ? 0.12 : 0.2 + 0.4 * k;
+  hemi.intensity *= W.hemi;
   hemi.color.set(night ? '#3a4a70' : '#dfe8f2');
   renderer.toneMappingExposure = night ? 1.6 : 1.2 + 0.25 * k;
   envFactor = night ? 0.12 : 0.35 + 0.65 * Math.min(1, k * 1.6);
@@ -224,20 +274,50 @@ function setTime(t) {
   assignPool(true);
 }
 
+// ---------- weather (Phase K) ----------
+const WEATHER = { clear: { grey: 0, sun: 1, hemi: 1, fog: 1 }, cloudy: { grey: 0.65, sun: 0.35, hemi: 1.25, fog: 1.6 }, rain: { grey: 0.85, sun: 0.15, hemi: 1.05, fog: 2.6 } };
+// Rain: short streaks in a box that follows the camera; hidden when you are indoors.
+const RAIN_N = LITE ? 2200 : 5000, RAIN_BOX = [22, 14, 22];
+const rainGeo = new THREE.BufferGeometry();
+const rainPos = new Float32Array(RAIN_N * 6);
+for (let i = 0; i < RAIN_N; i++) { const x = (Math.random() - 0.5) * RAIN_BOX[0], y = Math.random() * RAIN_BOX[1], z = (Math.random() - 0.5) * RAIN_BOX[2]; rainPos.set([x, y, z, x + 0.03, y - 0.55, z + 0.015], i * 6); }
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: '#8fa3b8', transparent: true, opacity: 0.7, depthWrite: false, fog: false }));
+rain.frustumCulled = false; rain.visible = false; rain.name = 'rain'; scene.add(rain);
+function updateRain(dt) {
+  const on = state.weather === 'rain' && !photo;
+  const p = camera.position;
+  const indoors = on && (state.view === 'walk' || state.tour) && (() => { const r = roomAt(p.x, p.z, p.y - 1.6); return !!r && !/Terrace|Balcony|Parking|Forecourt|Main Road|Walkway|Garden|Sit-out|Deck/i.test(r); })();
+  rain.visible = on && !indoors;
+  sfx.rain(on, indoors);
+  if (!rain.visible) return;
+  rain.position.set(p.x, Math.max(0, p.y - RAIN_BOX[1] / 2), p.z);
+  const a = rainGeo.attributes.position.array, fall = 9.5 * dt;
+  for (let i = 0; i < RAIN_N; i++) { const o = i * 6; a[o + 1] -= fall; a[o + 4] -= fall; if (a[o + 4] < 0) { a[o + 1] += RAIN_BOX[1]; a[o + 4] += RAIN_BOX[1]; } }
+  rainGeo.attributes.position.needsUpdate = true;
+}
+function setWeather(w) {
+  state.weather = WEATHER[w] ? w : 'clear';
+  document.querySelectorAll('#weatherChips button').forEach((b) => b.classList.toggle('on', b.dataset.w === state.weather));
+  setTime(state.time);
+}
+
 // point-light pool: nearest lamps on the relevant level
 let poolTimer = 0;
 function assignPool(force) {
   const lvl = state.view === 'walk' || state.tour ? playerLevel() : state.floor === 'all' ? 1 : state.floor;
   const ref = state.view === 'walk' || state.tour ? camera.position : new THREE.Vector3(CENTER.x, lv(Math.min(lvl, 4)) + 1.5, CENTER.z);
-  const cands = allLamps.filter((l) => l.level === lvl).map((l) => ({ l, d: (l.x - ref.x) ** 2 + (l.y - ref.y) ** 2 + (l.z - ref.z) ** 2 })).sort((a, b) => a.d - b.d);
+  // Only lamps whose room is switched on (or Auto after dusk) can take one of the few real lights.
+  const cands = allLamps.filter((l) => l.level === lvl).map((l) => ({ l, on: lights.lampLight(l, lampsOn), d: (l.x - ref.x) ** 2 + (l.y - ref.y) ** 2 + (l.z - ref.z) ** 2 })).filter((c) => c.on).sort((a, b) => a.d - b.d);
   POOL.forEach((p, i) => {
     const c = cands[i];
-    if (!lampsOn || !c) { p.intensity = 0; return; }
+    if (!c) { p.intensity = 0; return; }
     p.position.set(c.l.x, c.l.y - 0.05, c.l.z);
-    p.color.set(c.l.color || '#ffd9a8');
-    p.intensity = c.l.type === 'lamp' ? 2.2 : c.l.type === 'pendant' ? 3.0 : 2.4;
+    p.color.set(c.on.color || c.l.color || '#ffd9a8');
+    p.intensity = (c.l.type === 'lamp' ? 2.2 : c.l.type === 'pendant' ? 3.0 : 2.4) * c.on.k * (lampsOn ? 1 : 1.6);
     p.distance = c.l.type === 'lamp' ? 4 : 6;
   });
+  lights.refresh(lampsOn);
 }
 
 // ---------- player / walk ----------
@@ -246,10 +326,10 @@ const player = { x: 6.4, z: -4.6, feet: -0.3, yaw: Math.PI, pitch: 0.18, vx: 0, 
 const keys = {};
 const levelOf = (feet) => (feet < 2.5 ? 0 : Math.max(1, Math.min(4, Math.round((feet - 4.05) / 3.3) + 1)));
 function playerLevel() { return levelOf(player.feet); }
-function blocked(x, z, feet) {
-  const r = 0.22, ya = feet + 0.35, yb = feet + 1.75;
+function blocked(x, z, feet, skipFamily = false, r = 0.22) {
+  const ya = feet + 0.35, yb = feet + 1.75;
   for (const c of allColliders) {
-    if (c.off || c.y1 < ya || c.y0 > yb) continue;
+    if (c.off || c.y1 < ya || c.y0 > yb || (skipFamily && c.family)) continue;
     const nx = Math.max(c.x0, Math.min(x, c.x1)), nz = Math.max(c.z0, Math.min(z, c.z1));
     if ((nx - x) ** 2 + (nz - z) ** 2 < r * r) return true;
   }
@@ -313,12 +393,26 @@ function resetPlayer() {
 }
 resetPlayer();
 let lastRoom = null, toastT = 0;
+let stepDist = 0;
 function updateWalk(dt) {
   let fx = 0, fz = 0;
   if (keys.KeyW || keys.ArrowUp) fz += 1; if (keys.KeyS || keys.ArrowDown) fz -= 1;
   if (keys.KeyA || keys.ArrowLeft) fx -= 1; if (keys.KeyD || keys.ArrowRight) fx += 1;
   fx += joy.x; fz += -joy.y;
   const len = Math.hypot(fx, fz); if (len > 1) { fx /= len; fz /= len; }
+  // Sitting or lying (Phase I): any move key stands you up where you were.
+  if (player.pose) {
+    if (len > 0.3) standUp();
+    else {
+      const tr0 = 1.6 * nav.sensitivity * dt;
+      if (hold.turnL) player.yaw += tr0; if (hold.turnR) player.yaw -= tr0;
+      if (hold.lookU) player.pitch = Math.min(1.3, player.pitch + tr0 * 0.7); if (hold.lookD) player.pitch = Math.max(-1.3, player.pitch - tr0 * 0.7);
+      const ps = player.pose;
+      camera.position.set(ps.cx, ps.cy, ps.cz); camera.rotation.set(player.pitch, player.yaw, 0);
+      setWhere(playerLevel(), roomAt(player.x, player.z, player.feet));
+      return;
+    }
+  }
   const speed = (keys.ShiftLeft || keys.ShiftRight || padRun ? 2.8 : 1.4) * nav.speed;
   // On-screen turn and look buttons (held down)
   const tr = 1.6 * nav.sensitivity * dt;
@@ -339,7 +433,10 @@ function updateWalk(dt) {
   player.feet += (player.targetFeet - player.feet) * Math.min(1, dt * 12);
   // Riding the lift: stand on the car floor exactly, so you move with it.
   if (elevator.inCar(player.x, player.z, player.feet)) player.feet = player.targetFeet = elevator.logic.y;
-  const bob = nav.headBob && Math.hypot(player.vx, player.vz) > 0.2 ? Math.sin(performance.now() / 160) * 0.012 : 0;
+  // footsteps: one every ~0.65 m on the move
+  stepDist += Math.hypot(dx, dz);
+  if (stepDist > 0.65) { stepDist = 0; if (nav.footsteps && state.started && !state.tour) sfx.footstep(0.9); }
+  const bob = nav.headBob && !nav.reducedMotion && Math.hypot(player.vx, player.vz) > 0.2 ? Math.sin(performance.now() / 160) * 0.012 : 0;
   camera.position.set(player.x, player.feet + 1.6 + bob, player.z);
   camera.rotation.set(player.pitch, player.yaw, 0);
   if (state.started && !state.tour && playerLevel() !== state.floor) { state.floor = playerLevel(); syncFloorChips(); }
@@ -370,7 +467,19 @@ function findFocus() {
   if (hit) return elevator.targets.find((t) => t.mesh === hit.object);
   const person = family.nearest(player.x, player.z, player.feet, player.yaw);
   if (person) return { label: `Talk to ${person.role}`, action: () => openTalk(person), person };
-  return nearLiftDoor();
+  const lift = nearLiftDoor();
+  if (lift) return lift;
+  // Switch, door and furniture can all be near at once: take the one most straight ahead.
+  const cands = [];
+  const aim = (x, z) => { const dx = x - player.x, dz = z - player.z, d = Math.hypot(dx, dz) || 1; return (-Math.sin(player.yaw) * dx - Math.cos(player.yaw) * dz) / d; };
+  const sw = lights.nearest(player.x, player.z, player.feet, player.yaw);
+  if (sw) cands.push({ c: aim(sw.x, sw.z), t: { label: `Control lights (${sw.room})`, action: () => openLights(sw.level, sw.room), quiet: true, sw } });
+  const door = doors.nearest(player.x, player.z, player.feet, player.yaw);
+  if (door) cands.push({ c: aim(door.x, door.z), t: { label: `${door.open ? 'Close' : 'Open'} the ${door.name}`, action: () => useDoor(door), door, quiet: true } });
+  const it = interiors && !player.pose && interiors.nearest(player.x, player.z, player.feet, player.yaw);
+  if (it) { const a = interiors.actions(it)[0]; cands.push({ c: aim(it.cx, it.cz) - 0.05, t: { label: a ? `${a.label} · ${it.h.name}` : `Look at the ${it.h.name}`, action: () => useItem(it, a && a.id), item: it, quiet: true } }); }
+  cands.sort((p, q) => q.c - p.c);
+  return cands.length ? cands[0].t : null;
 }
 // Standing in the lobby in front of the lift door and facing it is enough to call the lift:
 // nobody should have to aim the screen centre at a 4 cm button.
@@ -386,17 +495,111 @@ function nearLiftDoor() {
 }
 function interact(t = focus) {
   if (!t) return false;
-  t.action(); if (!t.person) showToast(t.label === 'Call the lift' ? 'Lift called' : t.label);
+  t.action(); if (!t.person && !t.quiet) showToast(t.label === 'Call the lift' ? 'Lift called' : t.label);
   return true;
+}
+// Room things (Phase I): E does the main action (TV on, open the fridge, sit down) and shows the
+// piece's card: name, room, size, material and any other actions (e.g. sit on the bed).
+let infoItem = null;
+function useItem(it, id) {
+  if (id === 'toggle') { const on = interiors.toggle(it); sfx.click(); if (it.lamp) assignPool(true); else if (it.kind === 'fridge' || it.kind === 'wardrobe') sfx.doorSwing(on); }
+  else if (id === 'sit' || id === 'sitbed' || id === 'lie') takePose(it, id);
+  openInfo(it);
+}
+function openInfo(it) {
+  infoItem = it; const c = interiors.card(it);
+  $('infoName').textContent = c.name; $('infoRoom').textContent = `${c.room || ''}${c.room ? ' · ' : ''}${FLOOR_NAMES[it.level]}`;
+  $('infoSize').textContent = c.size; $('infoMat').textContent = c.material; $('infoDesc').textContent = c.desc;
+  const box = $('infoActs'); box.innerHTML = '';
+  for (const a of c.actions) { const b = document.createElement('button'); b.textContent = a.label; b.onclick = () => useItem(it, a.id); box.appendChild(b); }
+  if (player.pose) { const b = document.createElement('button'); b.textContent = 'Stand up'; b.onclick = () => { standUp(); openInfo(it); }; box.appendChild(b); }
+  $('infoPanel').classList.remove('hidden');
+}
+function closeInfo() { infoItem = null; $('infoPanel').classList.add('hidden'); }
+$('infoClose').onclick = () => closeInfo();
+function takePose(it, id) {
+  const h = it.h, y = it.y;
+  if (!player.pose) player.pose = { x: player.x, z: player.z, feet: player.feet, yaw: player.yaw };
+  const face = Math.atan2(-h.nx, -h.nz); // yaw that looks out of the piece's front
+  if (id === 'lie') {
+    // head on the pillow, looking at the ceiling
+    Object.assign(player.pose, { kind: 'lie', cx: h.head[0], cy: y + h.head[1] + 0.22, cz: h.head[2] });
+    player.yaw = face; player.pitch = 1.2;
+  } else {
+    const p = id === 'sitbed' ? h.lie : h.seat;
+    Object.assign(player.pose, { kind: 'sit', cx: p[0] + h.nx * 0.05, cy: y + p[1] + 0.72, cz: p[2] + h.nz * 0.05 });
+    player.yaw = face; player.pitch = -0.05;
+  }
+  player.vx = player.vz = 0;
+  showToast(id === 'lie' ? 'Lying down · move to get up' : 'Sitting · move to stand up');
+}
+function standUp() {
+  const ps = player.pose; if (!ps) return;
+  player.pose = null; player.x = ps.x; player.z = ps.z; player.feet = player.targetFeet = ps.feet; player.pitch = 0.05;
+  if (infoItem) openInfo(infoItem);
+}
+// Light panel for one room: Auto / On / Off, brightness, colour.
+let lightRoom = null;
+function openLights(level, room) {
+  lightRoom = { level, room }; sfx.click();
+  $('lpRoom').textContent = room; $('lpFloor').textContent = ['', '1st floor', '2nd floor', '3rd floor'][level] || '';
+  syncLightUI(); $('lightPanel').classList.remove('hidden');
+}
+function syncLightUI() {
+  if (!lightRoom) return;
+  const st = lights.get(lightRoom.level, lightRoom.room);
+  document.querySelectorAll('#lightPanel [data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === st.mode));
+  document.querySelectorAll('#lightPanel [data-color]').forEach((b) => b.classList.toggle('on', b.dataset.color === st.color));
+  $('lpBright').value = st.bright; $('lpBrightLbl').textContent = Math.round(st.bright * 100) + '%';
+}
+function setLight(patch) { if (!lightRoom) return; lights.set(lightRoom.level, lightRoom.room, patch); sfx.click(); syncLightUI(); assignPool(true); }
+document.querySelectorAll('#lightPanel [data-mode]').forEach((b) => (b.onclick = () => setLight({ mode: b.dataset.mode })));
+document.querySelectorAll('#lightPanel [data-color]').forEach((b) => (b.onclick = () => setLight({ color: b.dataset.color })));
+$('lpBright').oninput = (e) => setLight({ bright: parseFloat(e.target.value) });
+$('lpClose').onclick = () => { lightRoom = null; $('lightPanel').classList.add('hidden'); };
+// Automatic day cycle (Phase H): the clock runs 6:00 → 22:00 and wraps to the morning.
+// The scene is re-lit twice a second, not every frame (setTime redraws shadows).
+let cycleAcc = 0;
+function stepDayCycle(dt) {
+  if (!$('dayCycle').checked || photo) return;
+  cycleAcc += dt;
+  if (cycleAcc < 1) return;
+  const secPerHour = parseFloat($('dayRate').value) || 30;
+  let t = state.time + cycleAcc / secPerHour; cycleAcc = 0;
+  if (t >= 22) t = 6;
+  $('time').value = t; setTime(t);
+}
+$('dayCycle').onchange = () => { cycleAcc = 0; showToast($('dayCycle').checked ? 'Day cycle on' : 'Day cycle off'); };
+function useDoor(d) {
+  const r = doors.toggle(d, (c) => { const R = 0.22; const nx = Math.max(c.x0, Math.min(player.x, c.x1)), nz = Math.max(c.z0, Math.min(player.z, c.z1)); return (nx - player.x) ** 2 + (nz - player.z) ** 2 < R * R && player.feet < c.y1 && player.feet + 1.75 > c.y0; });
+  if (!r.ok) { showToast(r.reason); return; }
+  sfx.doorSwing(r.open);
 }
 // Talking to a family member: they turn to you, wave, talk; the panel shows who and their line.
 let talking = null;
-function openTalk(p) {
-  const r = family.talk(p, camera.position);
+function openTalk(p, initiated = false) {
+  const r = family.talk(p, camera.position, { initiated });
   talking = p;
   $('talkRole').textContent = r.role; $('talkWhere').textContent = `${r.floor} · ${r.place}`; $('talkLine').textContent = `“${r.line}”`;
+  $('talkYou').textContent = ''; $('talkYou').classList.add('hidden');
+  const box = $('talkChoices'); box.innerHTML = '';
+  r.choices.forEach((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = c; b.onclick = () => sayChoice(i); box.appendChild(b); });
+  $('talkPanel').classList.toggle('came', initiated);
   $('talkPanel').classList.remove('hidden');
+  if (initiated) sfx.greet();
 }
+// Pick what to say (click, tap or keys 1-3 while the panel is open).
+function sayChoice(i) {
+  if (!talking) return;
+  const r = family.reply(talking, i); if (!r) return;
+  sfx.click();
+  $('talkYou').textContent = `You: ${r.you}`; $('talkYou').classList.remove('hidden');
+  $('talkLine').textContent = `“${r.line}”`;
+  $('talkChoices').querySelectorAll('button').forEach((b, j) => b.classList.toggle('said', j === i));
+}
+// Somebody came to you (or called out from their seat).
+family.hooks.onApproach = (p) => { if (!talking && state.view === 'walk' && !state.tour && state.started && !player.pose) openTalk(p, true); };
+family.hooks.onStep = (p) => { if (!nav.footsteps) return; const P = family.where(p), d = Math.hypot(P[0] - player.x, P[1] - player.z); if (d < 8) sfx.footstep(0.6 * Math.max(0.1, 1 - d / 8)); };
 function closeTalk() { if (!talking) return; family.endTalk(talking); talking = null; $('talkPanel').classList.add('hidden'); }
 $('talkClose').onclick = () => closeTalk();
 const inLift = () => state.view === 'walk' && !state.tour && state.started && elevator.inCar(player.x, player.z, player.feet);
@@ -415,7 +618,9 @@ function updateInteract() {
   const txt = focus ? `${isTouch ? 'Tap' : 'E'} · ${focus.label}` : '';
   if (txt !== actTxt) { actTxt = txt; $('act').textContent = txt; $('act').classList.toggle('hidden', !txt); }
   // walking away (or leaving walk view) ends the conversation
-  if (talking && (state.view !== 'walk' || state.tour || Math.hypot(player.x - talking.at[0], player.z - talking.at[1]) > 3.2 || Math.abs(player.feet - talking.y) > 0.5)) closeTalk();
+  if (infoItem && !player.pose && (state.view !== 'walk' || state.tour || Math.hypot(player.x - infoItem.cx, player.z - infoItem.cz) > 2.6 || Math.abs(player.feet - infoItem.y) > 0.5)) closeInfo();
+  if (talking && (state.view !== 'walk' || state.tour || Math.hypot(player.x - family.where(talking)[0], player.z - family.where(talking)[1]) > 3.4 || Math.abs(player.feet - talking.y) > 0.5)) closeTalk();
+  syncLiftTab();
   const show = inLift();
   if (show !== panelShown) { panelShown = show; $('liftPanel').classList.toggle('hidden', !show); }
   if (show) {
@@ -449,6 +654,7 @@ addEventListener('keydown', (e) => {
   if (e.target.matches?.('input')) e.target.blur();
   if (e.code === 'KeyE') interact();
   else if (inLift() && LIFT_KEYS[e.code] != null) liftKey(LIFT_KEYS[e.code]);
+  else if (talking && /^Digit[1-3]$/.test(e.code)) sayChoice(+e.code.slice(5) - 1);
 });
 addEventListener('keyup', (e) => (keys[e.code] = false));
 addEventListener('blur', () => Object.keys(keys).forEach((k) => (keys[k] = false)));
@@ -1535,21 +1741,159 @@ $('btnReset').onclick = () => {
   if (state.view === 'plan') setPlanCam();
 };
 // walking settings
-function syncNavUI() {
+let syncNavUI = function () {
   $('navSpeed').value = nav.speed; $('navSpeedLbl').textContent = nav.speed.toFixed(1) + '×';
   $('navSens').value = nav.sensitivity; $('navSensLbl').textContent = nav.sensitivity.toFixed(2).replace(/0$/, '') + '×';
   $('navBob').checked = nav.headBob;
   $('liftSound').checked = nav.liftSound;
   $('navPad').checked = padOn();
   $('showFamily').checked = nav.family;
-}
+};
 $('navSpeed').oninput = (e) => { nav.speed = parseFloat(e.target.value); saveNav(nav); syncNavUI(); };
 $('navSens').oninput = (e) => { nav.sensitivity = parseFloat(e.target.value); saveNav(nav); syncNavUI(); };
 $('navBob').onchange = (e) => { nav.headBob = e.target.checked; saveNav(nav); };
 $('showFamily').onchange = (e) => { nav.family = e.target.checked; saveNav(nav); family.setEnabled(nav.family); if (!nav.family) closeTalk(); };
 $('navPad').onchange = (e) => { nav.pad = e.target.checked; saveNav(nav); syncPad(); };
 $('liftSound').onchange = (e) => { nav.liftSound = e.target.checked; saveNav(nav); elevator.setSound(nav.liftSound); };
+
+// ---------- control panel (Phase L): tabs ----------
+let curTab = 'scene';
+function showTab(t) {
+  curTab = t;
+  document.querySelectorAll('#ptabs button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', String(b.dataset.tab === t)); });
+  document.querySelectorAll('#panel .ptab').forEach((s) => s.classList.toggle('hidden', s.dataset.tab !== t));
+  if (t === 'family') renderFamilyList();
+  if (t === 'rooms') renderRoomList();
+  if (t === 'lift') syncLiftTab(true);
+}
+document.querySelectorAll('#ptabs button').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
+// Weather
+document.querySelectorAll('#weatherChips button').forEach((b) => (b.onclick = () => { setWeather(b.dataset.w); showToast(b.textContent); }));
+// Lift tab: call to any floor, live status
+document.querySelectorAll('#liftCallChips button').forEach((b) => (b.onclick = () => { elevator.unlockAudio(); const f = +b.dataset.call; elevator.call(f); showToast(`Lift called to ${FLOOR_NAMES[f]}`); }));
+let liftTabTxt = '';
+function syncLiftTab(force) {
+  if (curTab !== 'lift' && !force) return;
+  const st = elevator.status();
+  const txt = `${st.shown} · ${st.state === 'MOVING' ? (st.dir > 0 ? 'going up' : 'going down') : st.door > 0.05 ? 'doors open' : 'waiting'}`;
+  if (txt !== liftTabTxt) { liftTabTxt = txt; $('liftStat').textContent = txt; }
+  document.querySelectorAll('#liftCallChips button').forEach((b) => b.classList.toggle('on', st.queue.includes(+b.dataset.call) || st.target === +b.dataset.call));
+}
+// Family tab
+function renderFamilyList() {
+  const ul = $('familyList'); ul.innerHTML = '';
+  for (const p of family.people.filter((p) => !p.self)) {
+    const li = document.createElement('li');
+    li.innerHTML = `<span>${p.role} <small>${FLOOR_NAMES[p.floor]} · ${p.place}</small></span>`;
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Go to';
+    b.onclick = () => goToPerson(p); li.appendChild(b); ul.appendChild(li);
+  }
+}
+// Stand 1.3 m in front of someone, facing them, ready to press E.
+function goToPerson(p) {
+  const [x, z] = family.where(p), f = Math.hypot(...p.face);
+  for (const d of [1.3, 1.6, 1.0, 1.9]) for (const a of [0, 0.5, -0.5, 1, -1]) {
+    const fx = (p.face[0] * Math.cos(a) - p.face[1] * Math.sin(a)) / f, fz = (p.face[0] * Math.sin(a) + p.face[1] * Math.cos(a)) / f;
+    const px = x + fx * d, pz = z + fz * d;
+    if (blocked(px, pz, p.y) || Math.abs((groundHeight(px, pz, p.y) ?? -9) - p.y) > 0.05) continue;
+    if (state.view !== 'walk' || state.tour) setView('walk');
+    standUp();
+    Object.assign(player, { x: px, z: pz, feet: p.y, targetFeet: p.y, yaw: Math.atan2(-(x - px), -(z - pz)), pitch: p.pose === 'sit' ? -0.2 : -0.08, vx: 0, vz: 0 });
+    if (isTouch || innerWidth <= 760) showSettings(false);
+    showToast(`${p.role} · ${p.place}`); return true;
+  }
+  showToast(`Could not find a free spot next to ${p.role}`); return false;
+}
+$('familyApproach').onchange = (e) => { nav.approach = e.target.checked; saveNav(nav); family.setApproach(nav.approach); };
+// Rooms tab: every room's lights per floor, and doors
+let roomsFloor = 1;
+document.querySelectorAll('#roomsFloorChips button').forEach((b) => (b.onclick = () => { roomsFloor = +b.dataset.rf; document.querySelectorAll('#roomsFloorChips button').forEach((c) => c.classList.toggle('on', c === b)); renderRoomList(); }));
+function renderRoomList() {
+  $('roomsFloor').textContent = FLOOR_NAMES[roomsFloor];
+  const ul = $('roomList'); ul.innerHTML = '';
+  for (const room of lights.roomsOn(roomsFloor)) {
+    const st = lights.get(roomsFloor, room), li = document.createElement('li');
+    li.innerHTML = `<span>${room}</span>`;
+    const sel = document.createElement('select'); sel.setAttribute('aria-label', `${room} lights`);
+    for (const [v, t] of [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; o.selected = st.mode === v; sel.appendChild(o); }
+    sel.onchange = () => { lights.set(roomsFloor, room, { mode: sel.value }); sfx.click(); assignPool(true); syncLightUI(); };
+    li.appendChild(sel); ul.appendChild(li);
+  }
+}
+const setFloorLights = (mode) => { for (const room of lights.roomsOn(roomsFloor)) lights.set(roomsFloor, room, { mode }); sfx.click(); assignPool(true); renderRoomList(); syncLightUI(); };
+$('allAuto').onclick = () => setFloorLights('auto');
+$('allOff').onclick = () => setFloorLights('off');
+$('doorsOpen').onclick = () => { doors.setAll(true); showToast('All doors open'); };
+$('doorsClose').onclick = () => {
+  // never shut a door on you
+  const R = 0.22; let skipped = 0;
+  for (const d of doors.doors.filter((d) => d.open)) { const r = doors.toggle(d, (c) => { const nx = Math.max(c.x0, Math.min(player.x, c.x1)), nz = Math.max(c.z0, Math.min(player.z, c.z1)); return (nx - player.x) ** 2 + (nz - player.z) ** 2 < R * R && player.feet < c.y1 && player.feet + 1.75 > c.y0; }); if (!r.ok) skipped++; }
+  showToast(skipped ? 'Doors closed (except the one you are standing in)' : 'All doors closed');
+};
+// Sound and view
+function applySound() { sfx.setVolume(nav.volume); sfx.setMuted(nav.muted); setAmbienceVolume(nav.muted ? 0 : nav.volume / 0.6 > 1 ? 1 : nav.volume / 0.6); }
+$('volume').oninput = (e) => { nav.volume = parseFloat(e.target.value); saveNav(nav); applySound(); syncNavUI(); };
+$('muted').onchange = (e) => { nav.muted = e.target.checked; saveNav(nav); applySound(); };
+$('footsteps').onchange = (e) => { nav.footsteps = e.target.checked; saveNav(nav); };
+$('uiScale').oninput = (e) => { nav.uiScale = parseFloat(e.target.value); saveNav(nav); applyView(); syncNavUI(); };
+$('reducedMotion').onchange = (e) => { nav.reducedMotion = e.target.checked; saveNav(nav); applyView(); };
+function applyView() { document.documentElement.style.setProperty('--ui', String(nav.uiScale)); document.body.classList.toggle('reduced', nav.reducedMotion); }
+const syncNavUI0 = syncNavUI;
+syncNavUI = function () {
+  syncNavUI0();
+  $('volume').value = nav.volume; $('volumeLbl').textContent = Math.round(nav.volume * 100) + '%';
+  $('muted').checked = nav.muted; $('footsteps').checked = nav.footsteps; $('familyApproach').checked = nav.approach;
+  $('uiScale').value = nav.uiScale; $('uiScaleLbl').textContent = Math.round(nav.uiScale * 100) + '%';
+  $('reducedMotion').checked = nav.reducedMotion;
+};
+family.setApproach(nav.approach); applySound(); applyView();
 syncNavUI();
+
+// ---------- screenshot mode (Phase K) ----------
+const SHOTS = {
+  front: { view: 'doll', pos: [CENTER.x - 30, 6.5, CENTER.z + 3], tgt: [CENTER.x, 6.5, CENTER.z] },
+  corner: { view: 'doll', pos: [CENTER.x - 22, 15, CENTER.z + 24], tgt: [CENTER.x, 6, CENTER.z] },
+  top: { view: 'doll', pos: [CENTER.x - 0.5, 48, CENTER.z + 0.5], tgt: [CENTER.x, 0, CENTER.z] },
+  living: { view: 'walk', at: [6.8, 5.2, 1, 0.9, -0.05] },
+  terrace: { view: 'walk', at: [3.0, 6.0, 4, 2.4, 0.0], alt: [[6.4, 4.0], [4.5, 8.5], [8.0, 3.0], [2.0, 2.5]] },
+};
+let shotOn = false, shotFadeT = null;
+function enterShot() {
+  shotOn = true; closeTalk(); closeInfo(); $('lightPanel').classList.add('hidden');
+  if (document.pointerLockElement) document.exitPointerLock();
+  document.body.classList.add('shotmode'); $('shotBar').classList.remove('hidden');
+  showSettings(false);
+}
+function exitShot() { if (!shotOn) return; shotOn = false; document.body.classList.remove('shotmode'); $('shotBar').classList.add('hidden'); state.floor = state.view === 'walk' ? playerLevel() : state.floor; syncFloorChips(); applyFloorVisibility(); }
+function shotPreset(k) {
+  const s = SHOTS[k]; if (!s) return;
+  if (s.view === 'doll') {
+    if (state.view !== 'doll') setView('doll');
+    state.floor = 'all'; syncFloorChips(); applyFloorVisibility();
+    camera.position.set(...s.pos); orbit.target.set(...s.tgt); camera.lookAt(...s.tgt); orbit.update();
+  } else {
+    if (state.view !== 'walk') setView('walk');
+    standUp();
+    const [x0, z0, f, yaw, pitch] = s.at, y = lv(f);
+    const spots = [[x0, z0], ...(s.alt || [])];
+    const ok = spots.find(([x, z]) => !blocked(x, z, y) && Math.abs((groundHeight(x, z, y) ?? -9) - y) < 0.05) || spots[0];
+    Object.assign(player, { x: ok[0], z: ok[1], feet: y, targetFeet: y, yaw, pitch, vx: 0, vz: 0 });
+  }
+}
+function saveShot() {
+  if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0);
+  const url = renderer.domElement.toDataURL('image/png');
+  const a = document.createElement('a'); a.href = url; a.download = `kukade-villa-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.png`;
+  document.body.appendChild(a); a.click(); a.remove();
+  showToastShot('Picture saved');
+  return url.length;
+}
+function showToastShot(t) { const bar = $('shotBar'); const old = $('shotSave').textContent; $('shotSave').textContent = t; setTimeout(() => ($('shotSave').textContent = old), 1400); bar.classList.remove('faded'); }
+$('btnShot').onclick = () => enterShot();
+document.querySelectorAll('#shotBar [data-shot]').forEach((b) => (b.onclick = () => { if (b.dataset.shot !== 'here') shotPreset(b.dataset.shot); }));
+$('shotSave').onclick = () => saveShot();
+$('shotExit').onclick = () => exitShot();
+addEventListener('keydown', (e) => { if (shotOn && e.code === 'Escape') exitShot(); if (e.code === 'KeyP' && state.started && !e.target.closest?.('input[type=text], textarea')) { shotOn ? exitShot() : enterShot(); } });
 $('btnFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 function showSettings(open) { $('panel').classList.toggle('collapsed', !open); $('btnPanel').setAttribute('aria-expanded', String(open)); $('btnPanel').classList.toggle('on', open); }
 $('btnPanel').onclick = () => showSettings($('panel').classList.contains('collapsed'));
@@ -1578,7 +1922,9 @@ addEventListener('resize', () => {
 // ---------- loop ----------
 const clock = new THREE.Clock();
 let welcomeA = 0;
+let frameNo = 0;
 function frame() {
+  frameNo++;
   const dt = Math.min(clock.getDelta(), 0.05);
   if (state.debugCam) {
     camera.position.set(...state.debugCam.pos); camera.lookAt(...state.debugCam.tgt);
@@ -1595,15 +1941,39 @@ function frame() {
   else if (state.view === 'doll') { if (!updateFlight(dt)) orbit.update(); }
   else if (state.view === 'plan') orbitO.update();
   if (state.started && (state.tour || state.view !== 'walk')) elevator.update(dt, null);
+  doors.update(dt);
+  if (interiors) interiors.update(dt);
+  stepDayCycle(dt);
+  updateRain(dt);
+  cullSmallThings();
+  if (liftMirror) liftMirror.visible = state.started && (state.view === 'walk' || !!state.tour) && elevator.inCar(camera.position.x, camera.position.z, camera.position.y - (player.pose ? 1.1 : 1.6));
   if (state.started) updateInteract();
   // Family: in walk view and the tour only your floor's people are drawn; your own character
   // appears (1st floor) only when you are not the camera (Dollhouse / Plan).
   const firstPerson = state.view === 'walk' || !!state.tour;
-  family.update(dt, { viewer: camera.position, mode: firstPerson ? 'walk' : 'overview', floor: levelOf(camera.position.y - 1.6), showSelf: state.started && !firstPerson });
+  familyTick(dt, firstPerson);
   poolTimer += dt; if (poolTimer > 0.4) { poolTimer = 0; assignPool(); drawMinimap(); if (state.view === 'walk' && !state.tour && state.started) { const k = playerLevel(); if (k !== state.floor) { state.floor = k; syncFloorChips(); } } }
   if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(dt);
   if (state.view === 'plan') labelRenderer.render(scene, ortho);
   requestAnimationFrame(frame);
+}
+
+// Light switches, room overlays, door leaves and curtains are separate small meshes: in walk view
+// only your own floor's are drawn (you cannot see into the other flats from inside).
+let cullKey = '';
+function cullSmallThings() {
+  const walk = state.started && (state.view === 'walk' || !!state.tour);
+  const k = walk ? levelOf(camera.position.y - 1.6) : -1, key = `${walk}|${k}|${interiors ? interiors.items.length : 0}`;
+  if (key === cullKey) return; cullKey = key;
+  for (const sw of lights.switches) sw.group.visible = !walk || sw.level === k;
+  // door leaves and curtain stacks are separate meshes (they move): other floors' are hidden too
+  for (const d of doors.doors) for (const l of d.leaves) l.pivot.visible = !walk || d.level === k || d.level === 0;
+  if (interiors) for (const it of interiors.items) if (it.stacks) for (const st of it.stacks) st.visible = !walk || it.level === k;
+  house.levels.forEach((g, n) => { const o = g.getObjectByName(`interiors-${n}`); if (o) o.visible = !walk || n === k; });
+}
+function familyTick(dt, firstPerson = state.view === 'walk' || !!state.tour) {
+  family.update(dt, { viewer: camera.position, mode: firstPerson ? 'walk' : 'overview', floor: levelOf(camera.position.y - (player.pose && !state.tour ? 1.1 : 1.6)), showSelf: state.started && !firstPerson,
+    me: firstPerson && state.started && !state.tour && !shotOn ? { x: player.x, z: player.z, feet: player.feet, busy: !!talking || !!player.pose || inLift() || !!infoItem || !$('lightPanel').classList.contains('hidden'), free: (x, z, y) => !blocked(x, z, y, true, 0.25) } : null });
 }
 
 // boot
@@ -1614,4 +1984,4 @@ $('loading').classList.add('hidden');
 requestAnimationFrame(frame);
 Promise.all([loadFurniture(), extrasReady]).then(() => { const b = $('btnStart'); b.disabled = false; b.textContent = 'Start Exploring'; });
 // expose for debugging / automated checks
-window.__kukade = { extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, cornerSlide, nav, look, resetPlayer, keys, roomAt, updateWalk, elevator, family, openTalk, closeTalk, talking: () => talking, hold, LITE, gtao, showSettings, interact, focusTarget: () => focus, walkFloor, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders };
+window.__kukade = { extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, cornerSlide, nav, look, resetPlayer, keys, roomAt, updateWalk, elevator, doors, stepDayCycle, setTimeOfDay: (t) => { $('time').value = t; setTime(t); }, lights, openLights, assignPool, lampsOn: () => lampsOn, pool: () => POOL, family, openTalk, closeTalk, sayChoice, talking: () => talking, hold, LITE, gtao, showSettings, interact, focusTarget: () => focus, walkFloor, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders, interiors: () => interiors, familyTick, sfx, liftMirror, rain, setWeather, showTab, goToPerson, enterShot, exitShot, shotPreset, saveShot, shotOn: () => shotOn, renderRoomList, applySound, useItem, openInfo, closeInfo, standUp, infoItem: () => infoItem };

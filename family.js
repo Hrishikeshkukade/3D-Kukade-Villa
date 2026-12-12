@@ -11,7 +11,54 @@
 // Poses: idle (breathing, weight shift), sit, walk, talk, wave. Heads turn to look at you.
 // Coordinates are flat-local (x north→south, z east→west); y is added per floor.
 
-export const FAMILY_CONFIG = Object.freeze({ enabled: true, lookAt: true, talkRange: 2.2 });
+export const FAMILY_CONFIG = Object.freeze({
+  enabled: true, lookAt: true, talkRange: 2.2,
+  // Phase J: people start conversations on their own. Standing people walk up to you (straight
+  // line only, never through furniture or walls); seated people call out when you come near.
+  approach: true, approachFrom: 6.0, stopAt: 1.25, walkSpeed: 0.85, callOut: 3.0,
+  firstDelay: 5, cooldown: 75, waitFor: 10,
+});
+
+// Conversations (Phase J). hello: what they say when they come to you. Each choice is what you
+// say and their answer. Roles only; nothing personal is invented.
+export const CHATS = {
+  mom1: { hello: 'There you are! I just put the water on. Tea?', choices: [
+    ['Yes please, with ginger', 'Ginger tea, coming up. Sit in the living room, I will bring biscuits too.'],
+    ['Not now, maybe later', 'Okay, but drink some water at least. You look tired.'],
+    ['What is for dinner?', 'Dal, rice and your favourite bhaji. Do not snack too much before.'] ] },
+  dad1: { hello: 'Come here, look at this. Sit for a minute.', choices: [
+    ['What are you watching?', 'The news. Same as always, everyone shouting. Sit, sit.'],
+    ['How is your health?', 'All good. I walked in the morning. The doctor will be happy.'],
+    ['I will be back', 'Fine, fine. Switch the light off in your room when you leave it.'] ] },
+  uncle2: { hello: 'Arre, you came down! Come, sit.', choices: [
+    ['How is work going?', 'Busy, but good. Weekends are for family, that is the rule.'],
+    ['Need anything?', 'No, no. Just come and sit sometimes, that is enough.'],
+    ['See you later', 'Okay. Tell your Dad I will come up in the evening.'] ] },
+  aunty2: { hello: 'Good that you came. Food will be ready soon, stay and eat.', choices: [
+    ['What are you making?', 'Poha now, and puran poli for tonight. Taste and tell me.'],
+    ['Can I help?', 'You can set the plates on the dining table. That is a big help.'],
+    ['I already ate', 'Already? Then at least have some sweet. Just a little.'] ] },
+  brother2: { hello: 'Hey! I was about to come up and find you.', choices: [
+    ['Want to play a game?', 'Yes! Two rounds, then I have to study. Do not tell Aunty.'],
+    ['What are you up to?', 'Setting up the new speaker. The sound is crazy, wait till you hear it.'],
+    ['Later', 'Okay, okay. Message me when you are free.'] ] },
+  sister2: { hello: 'Oh good, you are here. Come see the balcony!', choices: [
+    ['What is on the balcony?', 'I repotted the plants. The tulsi is finally growing properly.'],
+    ['How are studies?', 'Exams next month. I am fine, just a lot of reading.'],
+    ['See you', 'Bye! Do not forget we are all eating together on Sunday.'] ] },
+  uncle3: { hello: 'Welcome, welcome! Come, sit with me a while.', choices: [
+    ['How are you?', 'Very good. The terrace garden is coming along nicely, go and see it.'],
+    ['Have you eaten?', 'Yes, your Aunty does not let anyone stay hungry in this house.'],
+    ['I will come back', 'Come back soon, we will have tea on the terrace.'] ] },
+  aunty3: { hello: 'You came up! Wait, I made something sweet for you.', choices: [
+    ['What did you make?', 'Shira, with lots of ghee and cashews. Take a plate.'],
+    ['Just a little', 'A little means a full plate in this house. Here.'],
+    ['Maybe later', 'I will keep it aside for you. Do not forget.'] ] },
+  little3: { hello: 'Yay, you are here! Play with me, please?', choices: [
+    ['What shall we play?', 'Hide and seek! You count to twenty. No peeking!'],
+    ['Show me your drawing', 'Look, this is our house, and this is the lift going up!'],
+    ['Later, okay?', 'Promise? Pinky promise? Okay, later.'] ] },
+};
 
 // Clothing colours and build per role. Body sizes in metres.
 const LOOKS = {
@@ -233,17 +280,18 @@ export function createFamily(THREE, { levelY, config = {} } = {}) {
   }
 
   let viewMode = 'walk', activeFloor = 1;
-  function update(dt, { viewer = null, mode = 'walk', floor = 1, showSelf = false } = {}) {
-    viewMode = mode; activeFloor = floor;
+  function update(dt, { viewer = null, mode = 'walk', floor = 1, showSelf = false, me = null } = {}) {
+    viewMode = mode; activeFloor = floor; clock += dt;
     for (const p of people) {
       const visible = cfg.enabled && (p.self ? showSelf : true) && (mode !== 'walk' || p.floor === floor);
       p.rig.root.visible = visible;
       if (p.collider) p.collider.off = !visible;
       if (!visible) continue;
+      if (mode === 'walk') life(p, dt, me);
       // body yaw eases towards the target
       let d = p.yaw - p.rig.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
       p.rig.root.rotation.y += d * Math.min(1, dt * 5);
-      if (Math.abs(d) < 1e-3 && p.talkT <= 0 && !p.talking) p.yaw += (p.yaw0 - p.yaw) * Math.min(1, dt * 0.5);
+      if (Math.abs(d) < 1e-3 && p.talkT <= 0 && !p.talking && (p.mode || 'home') === 'home') p.yaw += (p.yaw0 - p.yaw) * Math.min(1, dt * 0.5);
       pose(p, dt, viewer);
     }
   }
@@ -253,7 +301,7 @@ export function createFamily(THREE, { levelY, config = {} } = {}) {
     let best = null, bd = cfg.talkRange;
     for (const p of people) {
       if (p.self || !p.rig.root.visible || Math.abs(feet - p.y) > 0.4) continue;
-      const dx = p.at[0] - px, dz = p.at[1] - pz, d = Math.hypot(dx, dz);
+      const P = pos(p), dx = P.x - px, dz = P.z - pz, d = Math.hypot(dx, dz);
       if (d > bd) continue;
       const facing = (-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / (d || 1);
       if (facing < 0.35) continue;
@@ -261,16 +309,84 @@ export function createFamily(THREE, { levelY, config = {} } = {}) {
     }
     return best;
   }
-  function talk(p, viewer) {
+  function talk(p, viewer, { initiated = false } = {}) {
     p.talkT = 4.5; p.talking = true;
     if (viewer) faceTo(p, viewer.x, viewer.z);
     if (p.state !== 'sit') p.waveT = 1.4;
-    return { role: p.role, floor: FLOOR_NAMES[p.floor], place: p.place, line: p.greet };
+    const c = CHATS[p.id];
+    return { role: p.role, floor: FLOOR_NAMES[p.floor], place: p.place, line: initiated && c ? c.hello : p.greet, choices: c ? c.choices.map((x) => x[0]) : [], initiated };
   }
-  function endTalk(p) { if (p) { p.talking = false; p.talkT = Math.min(p.talkT, 0.3); } }
+  function reply(p, i) {
+    const c = CHATS[p.id]; if (!c || !c.choices[i]) return null;
+    p.talkT = 4; return { you: c.choices[i][0], line: c.choices[i][1] };
+  }
+  function endTalk(p) {
+    if (!p) return;
+    p.talking = false; p.talkT = Math.min(p.talkT, 0.3);
+    if (p.mode === 'came' || p.mode === 'toYou') { p.mode = 'back'; p.state = 'walk'; }
+    p.nextT = clock + cfg.cooldown;
+  }
+
+  // ---- Phase J: coming to you ----
+  // free(x, z, y): is a 0.25 m circle at (x, z) clear of walls and furniture?
+  let clock = 0;
+  const pos = (p) => p.rig.root.position;
+  function lineClear(free, x0, z0, x1, z1, y) {
+    const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / 0.2));
+    for (let i = 1; i <= n; i++) if (!free(x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n, y)) return false;
+    return true;
+  }
+  function moveTo(p, tx, tz, dt) {
+    const P = pos(p), dx = tx - P.x, dz = tz - P.z, d = Math.hypot(dx, dz);
+    const stepLen = Math.min(d, cfg.walkSpeed * dt);
+    if (d > 1e-4) { P.x += (dx / d) * stepLen; P.z += (dz / d) * stepLen; p.yaw = Math.atan2(dx, dz); }
+    if (p.collider) { p.collider.x0 = P.x - 0.22; p.collider.x1 = P.x + 0.22; p.collider.z0 = P.z - 0.22; p.collider.z1 = P.z + 0.22; }
+    p.stepAcc = (p.stepAcc || 0) + stepLen;
+    if (p.stepAcc > 0.55) { p.stepAcc = 0; hooks.onStep && hooks.onStep(p); }
+    return d - stepLen;
+  }
+  const hooks = {};
+  function life(p, dt, me) {
+    if (!cfg.approach || !me || p.self) return;
+    const P = pos(p), sameFloor = Math.abs(me.feet - p.y) < 0.4;
+    const dx = me.x - P.x, dz = me.z - P.z, d = Math.hypot(dx, dz);
+    if (p.nextT == null) p.nextT = 0;
+    if (!sameFloor || me.busy) p.seenT = 0; else p.seenT = (p.seenT || 0) + dt;
+    if (p.talking) return;
+    if (p.mode === 'toYou') {
+      // walk up to you; give up if the way is blocked or you went away
+      const tx = me.x - (dx / d) * cfg.stopAt, tz = me.z - (dz / d) * cfg.stopAt;
+      const nx = P.x + (dx / d) * 0.3, nz = P.z + (dz / d) * 0.3;
+      if (!sameFloor || d > cfg.approachFrom + 1.5 || !me.free(nx, nz, p.y)) { p.mode = 'back'; return; }
+      if (moveTo(p, tx, tz, dt) < 0.03 || d <= cfg.stopAt + 0.02) { p.mode = 'came'; p.state = 'idle'; p.waitT = 0; hooks.onApproach && hooks.onApproach(p); }
+      return;
+    }
+    if (p.mode === 'came') { p.waitT += dt; p.yaw = Math.atan2(dx, dz); if (p.waitT > cfg.waitFor || d > 3.5 || !sameFloor) { p.mode = 'back'; p.state = 'walk'; p.nextT = clock + cfg.cooldown; } return; }
+    if (p.mode === 'back') {
+      p.state = 'walk';
+      if (moveTo(p, p.at[0], p.at[1], dt) < 0.02) { p.mode = 'home'; p.state = 'idle'; p.yaw = p.yaw0; }
+      return;
+    }
+    // at home: start something?
+    if (clock < p.nextT || p.seenT < cfg.firstDelay || me.busy) return;
+    if (p.pose === 'sit') {
+      if (d < cfg.callOut) { p.nextT = clock + cfg.cooldown; p.waitT = 0; hooks.onApproach && hooks.onApproach(p); }
+      return;
+    }
+    if (d > cfg.stopAt + 0.4 && d < cfg.approachFrom) {
+      const tx = me.x - (dx / d) * cfg.stopAt, tz = me.z - (dz / d) * cfg.stopAt;
+      if (lineClear(me.free, P.x, P.z, tx, tz, p.y)) { p.mode = 'toYou'; p.state = 'walk'; p.home = [P.x, P.z]; }
+      else p.nextT = clock + 3; // look again in a few seconds
+    }
+  }
 
   return {
-    people, colliders, update, nearest, talk, endTalk,
+    people, colliders, update, nearest, talk, reply, endTalk, hooks,
+    // send everyone home and reset their timers (used when settings change)
+    reset() { for (const p of people) { if (p.self) continue; const P = pos(p); P.x = p.at[0]; P.z = p.at[1]; if (p.collider) Object.assign(p.collider, { x0: p.at[0] - 0.22, x1: p.at[0] + 0.22, z0: p.at[1] - 0.22, z1: p.at[1] + 0.22 }); p.mode = 'home'; p.state = p.pose === 'sit' ? 'sit' : 'idle'; p.yaw = p.yaw0; p.nextT = 0; p.seenT = 0; } },
+    setApproach(on) { cfg.approach = !!on; if (!on) this.reset(); },
+    get approach() { return cfg.approach; },
+    where: (p) => [pos(p).x, pos(p).z],
     groupsByFloor: (f) => people.filter((p) => p.floor === f).map((p) => p.rig.root),
     setEnabled(on) { cfg.enabled = !!on; },
     get enabled() { return cfg.enabled; },
