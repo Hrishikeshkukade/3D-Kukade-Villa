@@ -29,10 +29,11 @@ import { createDoors } from './doors.js';
 import { createInteriors } from './interiors.js';
 import { createLights, LIGHT_COLORS } from './lights.js';
 import * as sfx from './sfx.js';
+import { PRESETS, pickStartLevel, pixelRatioFor, createAutoQuality } from './quality.js';
 
 const $ = (id) => document.getElementById(id);
 // Shown on the welcome card, so a stale browser cache is easy to spot after an update.
-export const BUILD = '2026-12-12 · Design mode 2: furniture, kitchen, bath, ceilings, lights, looks, shopping list, PDF, family sharing';
+export const BUILD = '2026-12-25 · Smoother: automatic graphics quality';
 $('build').textContent = 'Version ' + BUILD;
 const lv = L.levelY;
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -44,8 +45,10 @@ const LITE = QS.has('lite') || (isTouch && !QS.has('full'));
 const CENTER = new THREE.Vector3(6.4, 0, 7.6);
 
 // ---------- renderer / scene ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1.5 : 2));
+// No multisampling on the screen itself: every view is drawn through the post-processing chain,
+// whose SMAA pass smooths edges. Multisampling the final full-screen copy only cost memory and time.
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1.25 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // AgX keeps saturated materials (terracotta jali, foliage) from going flat and handles
@@ -110,7 +113,7 @@ function updateEnvironment() {
 const SKY = { dayT: new THREE.Color('#4a86cc'), dayH: new THREE.Color('#e6edf2'), setT: new THREE.Color('#4a5f9a'), setH: new THREE.Color('#f3a868'), nT: new THREE.Color('#050b18'), nH: new THREE.Color('#1b2742') };
 const hemi = new THREE.HemisphereLight('#dfe8f2', '#8a7a66', 0.5); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff4e0', 3); sun.castShadow = true;
-sun.shadow.mapSize.set(LITE ? 2048 : 4096, LITE ? 2048 : 4096); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.02; sun.shadow.radius = 3;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.02; sun.shadow.radius = 3;
 Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 120 });
 sun.target.position.copy(CENTER).setY(6); scene.add(sun, sun.target);
 const POOL = [];
@@ -232,7 +235,11 @@ function seasonKey(date = new Date()) {
   if (m >= 5 && m <= 8) return 'monsoon';
   return 'winter';
 }
-function setTime(t) {
+// soft: called many times a second (day cycle, dragging the time slider). Re-drawing the sky
+// lighting and the sun's shadows is the slow part (tens of ms on laptop graphics), so a soft call
+// only does it when the clock has moved far enough to see, or the lamps or night switch over.
+let envAt = -99, shadowAt = -99, envKey = '';
+function setTime(t, soft = false) {
   state.time = t;
   const h = Math.floor(t), m = Math.round((t - h) * 60);
   $('timeLbl').textContent = `${String(h).padStart(2, '0')}:${String(m === 60 ? 0 : m).padStart(2, '0')}`;
@@ -275,8 +282,9 @@ function setTime(t) {
   const win = M.glass();
   win.emissive.set('#ffd2a8');
   win.emissiveIntensity = nightWindowGlow(t) * 2.4;
-  updateEnvironment();
-  renderer.shadowMap.needsUpdate = true;
+  const key = `${night}|${lampsOn}|${state.weather}`;
+  if (!soft || key !== envKey || Math.abs(t - envAt) >= 0.25) { updateEnvironment(); envAt = t; envKey = key; }
+  if (!soft || Math.abs(t - shadowAt) >= 0.1) { renderer.shadowMap.needsUpdate = true; shadowAt = t; }
   assignPool(true);
 }
 
@@ -573,7 +581,7 @@ function stepDayCycle(dt) {
   const secPerHour = parseFloat($('dayRate').value) || 30;
   let t = state.time + cycleAcc / secPerHour; cycleAcc = 0;
   if (t >= 22) t = 6;
-  $('time').value = t; setTime(t);
+  $('time').value = t; setTime(t, true);
 }
 $('dayCycle').onchange = () => { cycleAcc = 0; showToast($('dayCycle').checked ? 'Day cycle on' : 'Day cycle off'); };
 function useDoor(d) {
@@ -1090,17 +1098,64 @@ function drawMinimap() {
 
 // ---------- ultra post-processing ----------
 const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
 const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
 gtao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.6, thickness: 1.2, scale: 1.25, samples: 16, distanceFallOff: 1 });
 gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 7, rings: 2, samples: 16 });
 gtao.blendIntensity = 1.0;
 composer.addPass(gtao);
-gtao.enabled = !LITE;
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.3, 0.55, 1.35);
 composer.addPass(bloom);
 composer.addPass(new SMAAPass(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio()));
 composer.addPass(new OutputPass());
+// Plan view draws through the same chain (for SMAA), without ambient occlusion.
+function renderView(dt) {
+  if (activeCam !== ortho) { composer.render(dt); return; }
+  const ao = gtao.enabled; renderPass.camera = ortho; gtao.enabled = false;
+  composer.render(dt);
+  renderPass.camera = camera; gtao.enabled = ao;
+}
+
+// ---------- graphics quality (Sharp / Balanced / Smooth, automatic by default) ----------
+// Laptops with built-in graphics (Intel UHD) and phones start at Balanced. In Auto, if frames get
+// slow the picture first drops to 85% then 70% resolution, then to the next preset down; it climbs
+// back when there is room, never above the preset it started at.
+const gpuName = (() => { try { const gl = renderer.getContext(); const ext = gl.getExtension('WEBGL_debug_renderer_info'); return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch { return ''; } })();
+const deviceLevel = QS.has('full') ? 'sharp' : LITE ? 'balanced' : pickStartLevel({ touch: isTouch, gpu: gpuName, memory: navigator.deviceMemory, cores: navigator.hardwareConcurrency });
+const gfx = { choice: QS.has('full') || QS.has('lite') ? deviceLevel : nav.graphics, level: deviceLevel, scale: 1, auto: null };
+function applyQuality() {
+  if (photo) return; // photo mode owns the resolution; exitPhoto calls this again
+  const P = PRESETS[gfx.level];
+  const pr = pixelRatioFor(gfx.level, gfx.scale, devicePixelRatio);
+  if (renderer.getPixelRatio() !== pr) { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight); }
+  gtao.enabled = P.ao; bloom.enabled = P.bloom;
+  if (sun.shadow.mapSize.x !== P.shadow) {
+    sun.shadow.mapSize.set(P.shadow, P.shadow);
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    renderer.shadowMap.needsUpdate = true;
+  }
+  syncGraphicsUI();
+}
+function setGraphics(choice) {
+  gfx.choice = choice;
+  if (choice === 'auto') { gfx.level = deviceLevel; gfx.scale = 1; gfx.auto = createAutoQuality({ start: deviceLevel }); }
+  else { gfx.level = choice; gfx.scale = 1; gfx.auto = null; }
+  applyQuality();
+}
+function syncGraphicsUI() {
+  document.querySelectorAll('#gfxSeg button').forEach((b) => b.classList.toggle('on', b.dataset.gfx === gfx.choice));
+  const now = `${PRESETS[gfx.level].label}${gfx.scale < 1 ? `, ${Math.round(gfx.scale * 100)}% resolution` : ''}`;
+  const el = $('gfxNow'); if (el) el.textContent = gfx.choice === 'auto' ? `Now: ${now}. Lowers itself when the picture would stutter.` : `Fixed at ${now}.`;
+}
+// Called every frame with the real time since the last one.
+function trackQuality(ms) {
+  if (!gfx.auto || photo || shotOn || document.hidden) return;
+  const r = gfx.auto.sample(ms);
+  if (r) { gfx.level = r.level; gfx.scale = r.scale; applyQuality(); }
+}
+document.querySelectorAll('#gfxSeg button').forEach((b) => (b.onclick = () => { nav.graphics = b.dataset.gfx; saveNav(nav); setGraphics(b.dataset.gfx); }));
+document.addEventListener('visibilitychange', () => gfx.auto && gfx.auto.reset());
 
 // ---------- photoreal mode (GPU path tracer) ----------
 let PT = null, photo = null, photoQuad = null, photoFlat = null, alphaQuad = null, bvhWorkerPromise = null, photoBuild = null;
@@ -1590,6 +1645,7 @@ function exitPhoto() {
   });
   if (leaving.pixelRatio) renderer.setPixelRatio(leaving.pixelRatio);
   renderer.setSize(innerWidth, innerHeight);
+  applyQuality();
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   if (hadLamps) setTime(state.time);
   else assignPool(true);
@@ -1718,7 +1774,8 @@ document.querySelectorAll('#themeSeg button').forEach((b) => (b.onclick = async 
   await loadFurniture(); applyFloorVisibility();
   showToast(L.THEMES[state.theme].name);
 }));
-$('time').oninput = (e) => { if (photo) exitPhoto(); setTime(parseFloat(e.target.value)); };
+$('time').oninput = (e) => { if (photo) exitPhoto(); setTime(parseFloat(e.target.value), true); };
+$('time').onchange = (e) => setTime(parseFloat(e.target.value)); // let go of the slider: exact sky and shadows
 document.querySelectorAll('#timeChips button').forEach((b) => (b.onclick = () => { $('time').value = b.dataset.t; setTime(parseFloat(b.dataset.t)); syncPhotoTime(); }));
 document.querySelectorAll('#floorChips button').forEach((b) => (b.onclick = () => {
   const f = b.dataset.f === 'all' ? 'all' : parseInt(b.dataset.f, 10);
@@ -1889,7 +1946,7 @@ function shotPreset(k) {
   }
 }
 function saveShot() {
-  if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0);
+  renderView(0);
   const url = renderer.domElement.toDataURL('image/png');
   const a = document.createElement('a'); a.href = url; a.download = `kukade-villa-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.png`;
   document.body.appendChild(a); a.click(); a.remove();
@@ -1906,7 +1963,7 @@ $('btnFull').onclick = () => (document.fullscreenElement ? document.exitFullscre
 function showSettings(open) { $('panel').classList.toggle('collapsed', !open); $('btnPanel').setAttribute('aria-expanded', String(open)); $('btnPanel').classList.toggle('on', open); }
 $('btnPanel').onclick = () => showSettings($('panel').classList.contains('collapsed'));
 $('panelClose').onclick = () => showSettings(false);
-const tourBtnLabel = () => { const sm = innerWidth < 480; $('btnTour').textContent = state.tour ? (sm ? '■ End' : '■ End Tour') : (sm ? '▶ Tour' : '▶ Start Tour'); };
+const tourBtnLabel = () => { const sm = innerWidth < 480, t = state.tour ? (sm ? '■ End' : '■ End Tour') : (sm ? '▶ Tour' : '▶ Start Tour'); if ($('btnTour').textContent !== t) $('btnTour').textContent = t; };
 setInterval(tourBtnLabel, 300);
 
 $('btnStart').onclick = () => {
@@ -2036,7 +2093,9 @@ let welcomeA = 0;
 let frameNo = 0;
 function frame() {
   frameNo++;
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const raw = clock.getDelta();
+  trackQuality(raw * 1000);
+  const dt = Math.min(raw, 0.05);
   if (state.debugCam) {
     camera.position.set(...state.debugCam.pos); camera.lookAt(...state.debugCam.tgt);
   } else if (!state.started) {
@@ -2045,7 +2104,7 @@ function frame() {
     camera.lookAt(CENTER.x, 6.5, CENTER.z);
     } else if (photo) {
     if (photo.ready && !photo.saving) stepPhoto(dt);
-    else if (!photo.saving) composer.render(dt);
+    else if (!photo.saving) renderView(dt);
     requestAnimationFrame(frame); return;
   } else if (state.tour) updateTour(dt);
   else if (state.view === 'walk') { elevator.update(dt, player); updateWalk(dt); } // car first, so a rider moves with it in the same frame
@@ -2064,7 +2123,7 @@ function frame() {
   const firstPerson = state.view === 'walk' || !!state.tour;
   familyTick(dt, firstPerson);
   poolTimer += dt; if (poolTimer > 0.4) { poolTimer = 0; assignPool(); drawMinimap(); if (state.view === 'walk' && !state.tour && state.started) { const k = playerLevel(); if (k !== state.floor) { state.floor = k; syncFloorChips(); } } }
-  if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(dt);
+  renderView(dt);
   if (state.view === 'plan') labelRenderer.render(scene, ortho);
   requestAnimationFrame(frame);
 }
@@ -2088,6 +2147,7 @@ function familyTick(dt, firstPerson = state.view === 'walk' || !!state.tour) {
 }
 
 // boot
+setGraphics(gfx.choice);
 setTime(state.time);
 camera.position.set(-20, 9, 10); camera.lookAt(CENTER);
 renderer.shadowMap.needsUpdate = true;
@@ -2098,4 +2158,4 @@ Promise.all([loadFurniture(), extrasReady]).then(() => {
   try { if (localStorage.getItem('kukade-design-v1')) ensureDesign(); } catch { /* storage blocked */ }
 });
 // expose for debugging / automated checks
-window.__kukade = { design: () => designMode, activeCam: () => activeCam, openDesign, goToRoom, setSampleFurniture, extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else if (activeCam === ortho) renderer.render(scene, ortho); else composer.render(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, cornerSlide, nav, look, resetPlayer, keys, roomAt, updateWalk, elevator, doors, stepDayCycle, setTimeOfDay: (t) => { $('time').value = t; setTime(t); }, lights, openLights, assignPool, lampsOn: () => lampsOn, pool: () => POOL, family, openTalk, closeTalk, sayChoice, talking: () => talking, hold, LITE, gtao, showSettings, interact, focusTarget: () => focus, walkFloor, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders, interiors: () => interiors, familyTick, sfx, liftMirror, rain, setWeather, showTab, goToPerson, enterShot, exitShot, shotPreset, saveShot, shotOn: () => shotOn, renderRoomList, applySound, useItem, openInfo, closeInfo, standUp, infoItem: () => infoItem };
+window.__kukade = { design: () => designMode, activeCam: () => activeCam, openDesign, goToRoom, setSampleFurniture, extrasReady, snap: (n = 1) => { if (photo && photo.ready) { for (let i = 0; i < n; i++) PT.renderSample(); } else renderView(0); return renderer.domElement.toDataURL('image/jpeg', 0.85); }, photoState: () => photo && { ready: !!photo.ready, samples: PT && PT.samples, prepBlockMs: photo.prepBlockMs, awaitMs: photo.awaitMs, workerMs: photo.workerMs, bvhDeserializeMs: photo.bvhDeserializeMs, bvhApplyMs: photo.bvhApplyMs, bvhTris: photo.bvhTris, bvhMode: photo.bvhMode, importMs: photo.importMs, skyMs: photo.skyMs, ctorMs: photo.ctorMs, quality: photo.quality, scale: PT && PT.renderScale, saving: !!photo.saving, export: photo.export || null }, pt: () => PT, enterPhoto, exitPhoto, save4K, state, player, house, setView, setTime, startTour, gotoStop, nextStop, buildPath, losClear, STOPS, NODES, levelY: lv, groundHeight, blocked, tryMove, cornerSlide, nav, look, resetPlayer, keys, roomAt, updateWalk, elevator, doors, stepDayCycle, setTimeOfDay: (t) => { $('time').value = t; setTime(t); }, lights, openLights, assignPool, lampsOn: () => lampsOn, pool: () => POOL, family, openTalk, closeTalk, sayChoice, talking: () => talking, hold, LITE, gtao, composer, bloom, gfx, setGraphics, trackQuality, gpuName, showSettings, interact, focusTarget: () => focus, walkFloor, camera, renderer, scene, FURN: () => FURN, colliders: () => allColliders, interiors: () => interiors, familyTick, sfx, liftMirror, rain, setWeather, showTab, goToPerson, enterShot, exitShot, shotPreset, saveShot, shotOn: () => shotOn, renderRoomList, applySound, useItem, openInfo, closeInfo, standUp, infoItem: () => infoItem };

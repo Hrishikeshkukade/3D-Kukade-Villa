@@ -595,3 +595,12 @@ Screenshots: `docs/screenshots/design3/`.
 3. On another family member's phone: sign in, the design shows as new, tap **Open**, it loads with all looks.
 4. Each person taps 👍 on a look; counts update on both phones within a few seconds. Add a comment.
 5. Sign in with an account not on the list: it says it is not on the family list.
+
+## Smoother: automatic graphics quality (2026-12-25)
+
+Cause of the lag: the walkthrough is limited by the graphics chip, not by the code (game logic takes about 0.03 ms a frame). A laptop without a touch screen got the heaviest settings: ambient occlusion with 16 samples, glow, a 4096 shadow map and up to 2× pixel density, on top of a multisampled screen. That is too much for built-in graphics such as Intel UHD. With the automatic day cycle on, the sky lighting and all shadows were also redrawn every second, a visible hitch.
+
+- `npm test`: 130 pass (7 new in `test/quality.spec.mjs`).
+- `node test/e2e/smooth.mjs`: ALL PASSED (log in `docs/screenshots/smooth/smooth-log.txt`). One frame in software, living room: Sharp 1305 ms, Balanced 728 ms, Smooth 701 ms.
+- `node test/e2e/mobile.mjs portrait`, `node test/e2e/phaseJKL.mjs`: ALL PASSED.
+- `node test/e2e/perf.mjs`: draw calls unchanged; the road view at Sharp is still 1,630 (same as before this change).
