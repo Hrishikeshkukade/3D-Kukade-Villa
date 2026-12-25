@@ -32,7 +32,7 @@ import * as sfx from './sfx.js';
 
 const $ = (id) => document.getElementById(id);
 // Shown on the welcome card, so a stale browser cache is easy to spot after an update.
-export const BUILD = '2026-12-12 · Design mode 2: furniture, kitchen, bath, ceilings, lights, looks, shopping list, PDF, family sharing';
+export const BUILD = '2026-12-25 · Drag-and-drop accessories';
 $('build').textContent = 'Version ' + BUILD;
 const lv = L.levelY;
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -1977,6 +1977,7 @@ async function ensureDesign() {
           state.floor = n; syncFloorChips(); if (state.view === 'doll') setDollCam(); if (state.view === 'plan') setPlanCam(); applyFloorVisibility();
         },
         setSampleFurniture, sampleFurniture: () => state.sampleFurn, setInputLock,
+        camera: () => activeCam, canvas: () => renderer.domElement, floorNow: designFloorNow,
         viewYaw: () => { if (state.view === 'walk') return player.yaw; if (state.view === 'plan') return 0; const d = camera.getWorldDirection(new THREE.Vector3()); return Math.atan2(-d.x, -d.z); },
         lookPoint: (fl) => (state.view === 'walk' && playerLevel() === fl ? { x: player.x - Math.sin(player.yaw) * 1.5, z: player.z - Math.cos(player.yaw) * 1.5 } : null),
         onFurnitureChanged: (cols) => { designColliders = cols.slice(); allColliders = [...allColliders.filter((c) => !c.design), ...designColliders]; renderer.shadowMap.needsUpdate = true; },

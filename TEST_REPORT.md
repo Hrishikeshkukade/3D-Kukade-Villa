@@ -595,3 +595,26 @@ Screenshots: `docs/screenshots/design3/`.
 3. On another family member's phone: sign in, the design shows as new, tap **Open**, it loads with all looks.
 4. Each person taps 👍 on a look; counts update on both phones within a few seconds. Add a comment.
 5. Sign in with an account not on the list: it says it is not on the family list.
+
+---
+
+## Drag-and-drop accessories (2026-12-25)
+
+### Implemented
+
+- **Accessories** tab in Design → Furniture with 16 pieces: table lamp, vase with flowers, floor vase, standing photo frame, stack of books, urli / bowl, diyas on a tray, idol, small plant, cushion, storage basket, wall painting, wall clock, round mirror, floating shelf, toran.
+- **Drag from the catalogue onto the 3D view** (any piece, not only accessories). Mouse: press and drag. Phone: hold a piece about a quarter of a second, then drag (a quick swipe still scrolls the list). The piece shows in 3D where it will land, with a blue / amber / red box for its problems, and a label above the finger names the room and the first problem.
+- **Accessories land on what is under the pointer**: a table, shelf, bed or the floor. A piece standing on another is linked to it and moves with it when that piece is dragged or nudged; if its support goes away it warns "Nothing under it".
+- **Wall accessories** (painting, clock, mirror, shelf, toran) land on the wall you point at, back flat against it, at the height you point (the pointer marks the middle of the piece). Door and balcony openings are not walls, so nothing hangs there.
+- **Make your own accessory**: name, shape (box, round, or flat on a wall), size and colour. It is saved in the design file (shared with the family through Firebase like the rest) and shows with its own name in the list, the PDF and the shopping list (new "Accessories" group).
+- Light on purpose: accessories cast no shadows of their own, flowers and marigolds are low-poly balls, dragging redraws at most once per frame, and the catalogue list is only rebuilt when its contents change.
+
+### Checks
+
+- `npm test`: 130 pass (new `test/accessories.spec.mjs`: stacking without overlap errors, floating warning, hanging on the nearest / named wall and on a wall face itself, own accessory in the design file and shopping list).
+- `node test/e2e/accessories.mjs`: 26/26 in the real app ([log](docs/screenshots/accessories/accessories-e2e.log)): mouse drop of a vase onto a coffee table (stands on it at 420 mm, where dropped, no problems), dragging the table carries the vase, dragging the vase onto the floor, Undo, drop outside the 3D view adds nothing, painting dropped on the living room rear wall (faces the room, hangs at the pointed height), own "Brass elephant" made and dropped on the table, phone swipe does not drag, phone hold-and-drag drops a floor vase, no page errors.
+
+| | |
+|---|---|
+| ![vase on table, plan](docs/screenshots/accessories/a1_plan_vase_on_table.png) | ![painting on wall](docs/screenshots/accessories/a2_walk_painting_on_wall.jpg) |
+| ![table with accessories](docs/screenshots/accessories/a4_walk_table_accessories.jpg) | ![phone dragging](docs/screenshots/accessories/a5_phone_dragging.png) |

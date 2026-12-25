@@ -1,0 +1,28 @@
+version: Version 2026-12-25 · Drag-and-drop accessories
+OK   coffee table added at (2.90, 3.95)
+OK   Accessories tab lists 16 accessories
+OK   "Make your own accessory" shows under Accessories
+OK   mouse: dropping the vase on the 3D view adds it
+OK   the vase stands on the coffee table (on true, 420 mm up)
+OK   …where it was dropped (3.10, 3.95)
+OK   vase on the table has no problems: ✓ Fits: clear of walls, doors and other pieces.
+OK   table dragged -50 cm
+OK   the vase moved with the table
+OK   vase dragged off the table onto the floor (elev 0, on nothing)
+OK   Undo puts the vase back on the table
+OK   a drop outside the 3D view adds nothing
+OK   painting faces into the room from the +z wall (turn 2)
+OK   painting hangs where pointed: bottom at 1550 mm (pointer at 1850 mm)
+OK   painting has no errors: ✓ Fits: clear of walls, doors and other pieces.
+OK   your own accessory shows in the list
+OK   Brass elephant placed on the table (250 × 200 × 320 mm)
+OK   its own name shows in the placed list and the piece panel
+OK   your own accessory is saved in the design file
+OK   no page errors (0) 
+OK   phone: a quick swipe on the list does not drag anything
+OK   phone: a label follows the finger while dragging
+OK   phone: hold and drag drops the floor vase in the room at (0.95, 3.93)
+OK   phone: the label goes away after the drop
+OK   phone: no page errors (0) 
+
+all passed
