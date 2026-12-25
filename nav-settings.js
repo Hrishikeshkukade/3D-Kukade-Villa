@@ -2,7 +2,9 @@
 // Multipliers on the defaults in app.js (walk 1.4 m/s, Shift 2.8 m/s; look 0.0024 rad per pixel).
 export const NAV_DEFAULTS = Object.freeze({ speed: 1, sensitivity: 1, headBob: true, liftSound: true, pad: null, family: true,
   // Phase J and L: sound, family behaviour and display
-  volume: 0.6, muted: false, footsteps: true, approach: true, uiScale: 1, reducedMotion: false });
+  volume: 0.6, muted: false, footsteps: true, approach: true, uiScale: 1, reducedMotion: false,
+  // Graphics: 'auto' adjusts itself (quality.js); or a fixed 'sharp', 'balanced' or 'smooth'.
+  graphics: 'auto' });
 export const NAV_LIMITS = Object.freeze({ speed: [0.5, 2], sensitivity: [0.25, 3], volume: [0, 1], uiScale: [0.85, 1.3] });
 const bool = (v, d) => (v === undefined ? d : !!v);
 const KEY = 'kukade.nav.v1';
@@ -23,6 +25,7 @@ export function sanitize(o = {}) {
     approach: bool(o.approach, NAV_DEFAULTS.approach),
     uiScale: clamp(o.uiScale === undefined ? NaN : Number(o.uiScale), NAV_LIMITS.uiScale, NAV_DEFAULTS.uiScale),
     reducedMotion: bool(o.reducedMotion, NAV_DEFAULTS.reducedMotion),
+    graphics: ['auto', 'sharp', 'balanced', 'smooth'].includes(o.graphics) ? o.graphics : NAV_DEFAULTS.graphics,
   };
 }
 export function loadNav(storage = globalThis.localStorage) {

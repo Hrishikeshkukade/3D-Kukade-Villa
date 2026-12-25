@@ -14,7 +14,7 @@
       "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
       "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.8/build/index.module.js",
       "three-gpu-pathtracer": "https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.23/build/index.module.js",
-      "./app.js": "./app.js?v=0b159530b8",
+      "./app.js": "./app.js?v=22e8e763c3",
       "./areas.js": "./areas.js?v=e17e75d68e",
       "./audio.js": "./audio.js?v=c4eaefeba0",
       "./bell.js": "./bell.js?v=cdd17994be",
@@ -86,13 +86,14 @@
       "./measure.js": "./measure.js?v=c881bca776",
       "./meter.js": "./meter.js?v=ed99121347",
       "./minimap-data.js": "./minimap-data.js?v=0e3ca171b8",
-      "./nav-settings.js": "./nav-settings.js?v=625a0aee1a",
+      "./nav-settings.js": "./nav-settings.js?v=f77f73e8af",
       "./number.js": "./number.js?v=7d444031cb",
       "./parking.js": "./parking.js?v=d7b7a992bd",
       "./pathlight.js": "./pathlight.js?v=fbecce0170",
       "./perf.js": "./perf.js?v=b86aa05079",
       "./plaque.js": "./plaque.js?v=fed3a3e177",
       "./preview.js": "./preview.js?v=6416bf7a24",
+      "./quality.js": "./quality.js?v=4ddfc0dbce",
       "./rail.js": "./rail.js?v=f11c7ad250",
       "./realism.js": "./realism.js?v=9635de6405",
       "./schedule.js": "./schedule.js?v=fc28e4acf2",
@@ -224,6 +225,9 @@
       <label for="uiScale">Interface size <b id="uiScaleLbl">100%</b></label>
       <input id="uiScale" type="range" min="0.85" max="1.3" step="0.05" value="1" />
       <label class="chk"><input type="checkbox" id="reducedMotion" /> Reduced motion (no head bob, no animations in menus)</label>
+      <label>Graphics</label>
+      <div class="seg wide" id="gfxSeg"><button data-gfx="auto" type="button">Auto</button><button data-gfx="smooth" type="button">Smooth</button><button data-gfx="balanced" type="button">Balanced</button><button data-gfx="sharp" type="button">Sharp</button></div>
+      <p class="set-note" id="gfxNow"></p>
       <div class="chips"><button id="btnShot">📷 Screenshot mode</button></div>
       <p class="set-note">Screenshot mode hides the interface: pick a view and save a picture. Esc or ✕ to leave.</p>
     </section>
@@ -486,7 +490,7 @@
     })();
   </script>
 
-  <script type="module" src="app.js?v=0b159530b8"></script>
+  <script type="module" src="app.js?v=22e8e763c3"></script>
 <div id="printRoot" aria-hidden="true"></div>
 </body>
 </html>

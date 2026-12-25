@@ -19,6 +19,7 @@
     "test:e2e:phaseFGHI": "node test/e2e/phaseFGHI.mjs",
     "test:e2e:phaseJKL": "node test/e2e/phaseJKL.mjs",
     "stamp": "node tools/stamp.mjs",
+    "test:e2e:smooth": "node test/e2e/smooth.mjs",
     "test:e2e:design": "node test/e2e/design.mjs && node test/e2e/furniture.mjs && node test/e2e/lighting.mjs && node test/e2e/looks.mjs",
     "test:family": "npx firebase-tools emulators:exec --only auth,firestore --project demo-kukade \"node test/e2e/family.mjs\"",
     "test:rules": "npx firebase-tools emulators:exec --only firestore --project demo-kukade \"node test/firebase/rules.check.mjs\""

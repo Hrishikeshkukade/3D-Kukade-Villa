@@ -43,7 +43,7 @@ All geometry is in `layout.js` (metres). It was extracted from the vector data o
 Smart villa modules: `elevator.js` + `elevator-logic.js` (lift), `doors.js` (hinged doors), `lights.js` (room switches), `interiors.js` (TV, fridge, wardrobes, curtains, lamps, sit and lie), `family.js` (family members, conversations, walking up to you), `sfx.js` (synthesised sounds), `audio.js` (ambience), `nav-settings.js` (saved settings).
 
 ## Tests
-`npm test` runs the unit tests. Browser checks run the real app in headless Chromium: `npm run test:e2e:phaseFGHI`, `test:e2e:phaseJKL`, `test:e2e:phaseD`, `test:e2e:phaseE`, `test:e2e:mobile` and the others in `package.json` (about 5 minutes to load each with software graphics). `node test/e2e/perf.mjs` reports draw calls and triangles. Results are in `TEST_REPORT.md`.
+`npm test` runs the unit tests. Browser checks run the real app in headless Chromium: `npm run test:e2e:phaseFGHI`, `test:e2e:phaseJKL`, `test:e2e:phaseD`, `test:e2e:phaseE`, `test:e2e:mobile` and the others in `package.json` (about 5 minutes to load each with software graphics). `node test/e2e/perf.mjs` reports draw calls and triangles. `npm run test:e2e:smooth` checks the graphics presets, the automatic quality and the day cycle. Results are in `TEST_REPORT.md`.
 
 ## Photoreal film pipeline (Blender / Cycles)
 Shortcut: `python3 render_film.py --blender <path to Blender>` builds the project, renders horizontal and vertical frames and writes both MP4s into `renders/` (resumable; see its header for options).
@@ -62,3 +62,16 @@ Phone cut: render with `--preset final_vertical --vertical`, then `assemble_vide
 Presets are in `blender/render_config.json` (preview 854x480, draft 1280x720, final 1920x1080/256 spp, final_fast 96 spp). `blender/06_qc.py` checks every camera for wall clipping, obstruction and fast pans. See `FINAL_REPORT.md` for timings and what is still to be rendered.
 
 `drawings/` (the architect's PDFs) is gitignored on purpose: it belongs to Ar. Tushar Bhambare & Associates and this repository is public.
+
+## Graphics quality
+
+Settings → Sound & view → Graphics: **Auto** (default), Smooth, Balanced or Sharp.
+
+| Preset | Pixel density | Ambient occlusion | Glow (bloom) | Sun shadow map |
+| --- | --- | --- | --- | --- |
+| Sharp | up to 2× | on | on | 4096 |
+| Balanced | up to 1.25× | off | on | 2048 |
+| Smooth | 1× | off | off | 2048 |
+
+Auto starts at Balanced on phones, tablets and laptops with built-in graphics (Intel UHD, Iris, AMD APUs), and at Sharp on other computers. If frames get slow (under about 40 per second) it first drops to 85% then 70% resolution, then to the next preset down, and climbs back when there is room, never above where it started. `?full` and `?lite` in the address still force Sharp and Balanced (`quality.js`).
+
