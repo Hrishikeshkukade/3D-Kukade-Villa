@@ -9,7 +9,7 @@ const I = (id, cat, name, w, d, h, extra = {}) => ({ id, cat, name, w, d, h, fro
 
 export const CATEGORIES = [
   ['living', 'Living'], ['dining', 'Dining'], ['bedroom', 'Bedroom'], ['storage', 'Storage'], ['study', 'Study'],
-  ['kitchen', 'Kitchen'], ['bath', 'Bathroom'], ['puja', 'Puja'], ['decor', 'Decor'],
+  ['kitchen', 'Kitchen'], ['bath', 'Bathroom'], ['puja', 'Puja'], ['decor', 'Decor'], ['acc', 'Accessories'],
 ];
 
 export const ITEMS = [
@@ -65,14 +65,40 @@ export const ITEMS = [
   I('plant', 'decor', 'Plant in pot', 450, 450, 1200, { range: { w: [250, 700], h: [400, 1800] }, shape: 'plant', round: true }),
   I('floorlamp', 'decor', 'Floor lamp', 400, 400, 1600, { range: { h: [1200, 1900] }, shape: 'lamp', round: true }),
   I('curtain', 'decor', 'Curtains (pair)', 2400, 150, 2700, { range: { w: [900, 4000], h: [2100, 3100] }, wall: true, shape: 'curtain' }),
+  // accessories: small things you drag onto a table, shelf, bed or the floor ("perch"), or onto a wall ("hang")
+  I('tlamp', 'acc', 'Table lamp', 300, 300, 550, { range: { w: [200, 500], h: [300, 800] }, perch: true, round: true, shape: 'tlamp' }),
+  I('vase', 'acc', 'Vase with flowers', 180, 180, 450, { range: { w: [100, 350], h: [200, 700] }, perch: true, round: true, shape: 'vase' }),
+  I('fvase', 'acc', 'Floor vase', 350, 350, 900, { range: { w: [250, 500], h: [600, 1300] }, perch: true, round: true, shape: 'fvase' }),
+  I('frame', 'acc', 'Photo frame (standing)', 250, 60, 200, { range: { w: [100, 450], h: [100, 400] }, perch: true, shape: 'frame' }),
+  I('books', 'acc', 'Stack of books', 250, 180, 150, { range: { w: [150, 350], h: [50, 400] }, perch: true, shape: 'books' }),
+  I('bowl', 'acc', 'Urli / decorative bowl', 400, 400, 120, { range: { w: [200, 800], h: [60, 250] }, perch: true, round: true, shape: 'bowl' }),
+  I('candles', 'acc', 'Diyas / candles on a tray', 300, 120, 120, { range: { w: [150, 600], h: [60, 250] }, perch: true, shape: 'candles' }),
+  I('idol', 'acc', 'Idol / sculpture', 200, 150, 350, { range: { w: [100, 500], h: [150, 900] }, perch: true, shape: 'idol' }),
+  I('tplant', 'acc', 'Small plant (table)', 200, 200, 350, { range: { w: [120, 350], h: [200, 600] }, perch: true, round: true, shape: 'plant' }),
+  I('cushion', 'acc', 'Cushion', 450, 150, 450, { range: { w: [300, 650], h: [300, 650] }, perch: true, shape: 'cushion' }),
+  I('basket', 'acc', 'Storage basket', 400, 300, 300, { range: { w: [250, 600], d: [200, 450], h: [150, 500] }, perch: true, shape: 'basket' }),
+  I('art', 'acc', 'Wall painting', 900, 30, 600, { range: { w: [300, 2000], h: [300, 1500] }, wall: true, hang: true, elev: 1300, shape: 'art' }),
+  I('clock', 'acc', 'Wall clock', 350, 40, 350, { range: { w: [200, 700] }, wall: true, hang: true, elev: 1900, shape: 'clock', square: true }),
+  I('rmirror', 'acc', 'Round mirror', 600, 30, 600, { range: { w: [400, 1000] }, wall: true, hang: true, elev: 1200, shape: 'rmirror', square: true }),
+  I('wshelf', 'acc', 'Floating wall shelf', 900, 220, 40, { range: { w: [400, 1800], d: [150, 300], h: [25, 60] }, wall: true, hang: true, elev: 1400, shape: 'wshelf' }),
+  I('toran', 'acc', 'Toran (door hanging)', 900, 20, 200, { range: { w: [600, 1500], h: [100, 400] }, wall: true, hang: true, elev: 2000, shape: 'toran', note: 'Usually just above the main door frame.' }),
+  // your own accessory: name, shape and size come from the piece itself (p.label, p.form)
+  I('myacc', 'acc', 'My accessory', 300, 300, 300, { shape: 'myacc', perch: true, hidden: true }),
 ];
 export const ITEM_BY_ID = new Map(ITEMS.map((i) => [i.id, i]));
 
 export const COLORS = {
   'Walnut': '#6e4b33', 'Teak': '#9a6b3f', 'Light oak': '#c8a77c', 'White': '#f1efea', 'Off-white': '#e8e2d6', 'Grey': '#8e8d8a', 'Charcoal': '#3b3b3b',
   'Beige fabric': '#cfc3ae', 'Grey fabric': '#9c9a96', 'Navy fabric': '#2f3c57', 'Green velvet': '#3f5f4a', 'Mustard': '#c69a3a', 'Terracotta': '#b8602f', 'Black': '#1d1d1d',
+  'Brass': '#b08d3c', 'Teal': '#2f7f7f', 'Blush pink': '#d9a3a0',
 };
-export const DEFAULT_COLOR = { sofa: 'Beige fabric', sofaL: 'Grey fabric', armchair: 'Mustard', diwan: 'Teak', bed: 'Walnut', wardrobe: 'Off-white', kbase: 'White', ksink: 'White', khob: 'White', kwall: 'White', rug: 'Beige fabric', curtain: 'Beige fabric', plant: 'Terracotta', tv: 'Black', mirror: 'Grey', wc: 'White', vanity: 'Walnut', shower: 'Grey', geyser: 'White', fridge: 'Grey', washer: 'White', chimney: 'Grey', lamp: 'Charcoal' };
+export const DEFAULT_COLOR = { sofa: 'Beige fabric', sofaL: 'Grey fabric', armchair: 'Mustard', diwan: 'Teak', bed: 'Walnut', wardrobe: 'Off-white', kbase: 'White', ksink: 'White', khob: 'White', kwall: 'White', rug: 'Beige fabric', curtain: 'Beige fabric', plant: 'Terracotta', tv: 'Black', mirror: 'Grey', wc: 'White', vanity: 'Walnut', shower: 'Grey', geyser: 'White', fridge: 'Grey', washer: 'White', chimney: 'Grey', lamp: 'Charcoal',
+  tlamp: 'Brass', vase: 'Teal', fvase: 'Terracotta', frame: 'Walnut', books: 'Navy fabric', bowl: 'Brass', candles: 'Brass', idol: 'Brass', cushion: 'Mustard', basket: 'Light oak', art: 'Walnut', clock: 'Charcoal', rmirror: 'Brass', wshelf: 'Walnut', toran: 'Mustard', myacc: 'Teal' };
+
+// The name to show for a placed piece (your own accessories carry their own name).
+export const nameOf = (p, defs = ITEM_BY_ID) => (p.label ? String(p.label) : defs.get(p.type)?.name || p.type);
+// Hangs on a wall (painting, clock, your own flat accessory) rather than standing on something.
+export const hangs = (p, def = ITEM_BY_ID.get(p.type)) => !!(def?.hang || (def?.id === 'myacc' && p.form === 'wall'));
 
 // ---------- geometry (flat-local metres; rot in quarter turns 0..3, 0 = front faces +z) ----------
 export function footprint(p) {
@@ -118,12 +144,13 @@ export function problems(p, { walls, others = [], swings = [], windows = [], cei
   const onFloor = elev < 0.05;
   if (walls.some((w) => overlapArea(core, { x0: w[0], x1: w[1], z0: w[2], z1: w[3] }) > 1e-5)) out.push({ level: 'error', text: 'Goes into a wall.' });
   if (top > ceiling + 1e-3) out.push({ level: 'error', text: `Too tall: top at ${top.toFixed(2)} m, ceiling at ${ceiling.toFixed(2)} m.` });
-  else if (top > 2.6 && def.cat !== 'decor') out.push({ level: 'warn', text: `Top at ${top.toFixed(2)} m: under a 600 mm beam the height is only about 2.65 m. Check the beam positions.` });
+  else if (top > 2.6 && def.cat !== 'decor' && def.cat !== 'acc') out.push({ level: 'warn', text: `Top at ${top.toFixed(2)} m: under a 600 mm beam the height is only about 2.65 m. Check the beam positions.` });
   if (!def.floor) for (const o of others) {
     const od = defs.get(o.type) || {}; if (od.floor) continue;
+    if ((p.on && p.on === o.uid) || (o.on && o.on === p.uid)) continue; // an accessory standing on this piece
     const oe = (o.elev ?? od.elev ?? 0) / 1000, ot = oe + o.h / 1000;
     if (ot <= elev + 0.01 || oe >= top - 0.01) continue; // one above the other (loft on wardrobe, TV above unit)
-    if (overlapArea(core, inset(footprint(o), 0.01)) > 1e-5) out.push({ level: 'error', text: `Overlaps the ${od.name || o.type}.` });
+    if (overlapArea(core, inset(footprint(o), 0.01)) > 1e-5) out.push({ level: 'error', text: `Overlaps the ${nameOf(o, defs)}.` });
   }
   if (onFloor && !def.floor) for (const s of swings) if (overlapArea(core, s) > 0.01) out.push({ level: 'error', text: `Blocks the ${s.name} from opening.` });
   const fz = frontZone(p, def);
@@ -132,8 +159,9 @@ export function problems(p, { walls, others = [], swings = [], windows = [], cei
     if (walls.some((w) => overlapArea(inset(fz, 0.02), { x0: w[0], x1: w[1], z0: w[2], z1: w[3] }) > 1e-4)) out.push({ level: 'warn', text: `Needs ${need} free in front, but a wall is in the way.` });
     for (const o of others) { const od = defs.get(o.type) || {}; if (od.floor || od.walk) continue;
       if (def.cat === 'kitchen' && od.cat === 'kitchen' && /^k(base|sink|hob)$/.test(def.shape) && /^k(base|sink|hob)$/.test(od.shape)) continue; // corner of a counter run
-      const oe = (o.elev ?? od.elev ?? 0) / 1000; if (oe > 1.2 && onFloor) continue; if (overlapArea(inset(fz, 0.02), footprint(o)) > 1e-3) { out.push({ level: 'warn', text: `Needs ${need} free in front, but the ${od.name || o.type} is in the way.` }); break; } }
+      const oe = (o.elev ?? od.elev ?? 0) / 1000; if (oe > 1.2 && onFloor) continue; if (overlapArea(inset(fz, 0.02), footprint(o)) > 1e-3) { out.push({ level: 'warn', text: `Needs ${need} free in front, but the ${nameOf(o, defs)} is in the way.` }); break; } }
   }
+  if (def.perch && !hangs(p, def) && elev > 0.05 && !supportUnder(p, others, defs)) out.push({ level: 'warn', text: `Nothing under it at ${elev.toFixed(2)} m: drop it on a table, shelf or bed, or set its height above the floor to 0.` });
   for (const w of windows) if (overlapArea(core, w) > 1e-4 && top > w.sill + 0.05 && elev < w.head) { out.push({ level: 'warn', text: `Stands in front of the ${w.name} (sill at ${w.sill.toFixed(2)} m).` }); break; }
   return out;
 }
@@ -166,4 +194,31 @@ export function faceAwayFromNearestWall(p, walls) {
   const g = wallGaps({ ...p, rot: 0, w: Math.max(p.w, p.d), d: Math.max(p.w, p.d) }, walls);
   const best = Object.entries(g).sort((a, b) => a[1] - b[1])[0][0];
   return { '-z': 0, '-x': 1, '+z': 2, '+x': 3 }[best];
+}
+
+// The piece an accessory stands on: its centre is over that piece and its bottom is between that
+// piece's bottom and top.
+export function supportUnder(p, others, defs = ITEM_BY_ID) {
+  const elev = (p.elev ?? defs.get(p.type)?.elev ?? 0) / 1000;
+  return others.find((o) => {
+    if (o.uid === p.uid) return false;
+    const od = defs.get(o.type) || {}; const oe = (o.elev ?? od.elev ?? 0) / 1000, f = footprint(o);
+    return p.x >= f.x0 - 1e-3 && p.x <= f.x1 + 1e-3 && p.z >= f.z0 - 1e-3 && p.z <= f.z1 + 1e-3 && elev >= oe - 0.01 && elev <= oe + o.h / 1000 + 0.02;
+  }) || null;
+}
+
+// Hang a piece on the wall nearest to (x, z), back flat against it: returns { x, z, rot } or null
+// when no wall is within `reach` metres. side ('-x', '+x', '-z', '+z') picks the wall when known.
+export function hangOnWall(p, x, z, walls, { side = null, reach = 1.5 } = {}) {
+  // a probe 40 mm along each wall and 2 mm across it, so a point on a wall face still measures that wall
+  const gz = wallGaps({ x, z, w: 40, d: 2, rot: 0 }, walls), gx = wallGaps({ x, z, w: 2, d: 40, rot: 0 }, walls);
+  const g = { '-x': gx['-x'], '+x': gx['+x'], '-z': gz['-z'], '+z': gz['+z'] };
+  let best = side && isFinite(g[side]) && g[side] < reach ? side : null;
+  if (!best) for (const k of Object.keys(g)) if (g[k] < reach && (!best || g[k] < g[best])) best = k;
+  if (!best) return null;
+  const rot = { '-z': 0, '-x': 1, '+z': 2, '+x': 3 }[best], half = p.d / 2000, gap = g[best];
+  if (best === '-z') return { x, z: z - 0.001 - gap + half, rot };
+  if (best === '+z') return { x, z: z + 0.001 + gap - half, rot };
+  if (best === '-x') return { x: x - 0.001 - gap + half, z, rot };
+  return { x: x + 0.001 + gap - half, z, rot };
 }

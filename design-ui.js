@@ -27,7 +27,7 @@ export function createDesignMode(THREE, deps) {
   const roomById = new Map(skins.rooms.map((r) => [r.id, r]));
   ui.mode = 'finish';
   let furn = null;
-  furn = createFurnitureUI(THREE, { $, deps, floors, getDesign: () => design, commit: (n, m) => commit(n, m), ui, rooms: skins.rooms });
+  furn = createFurnitureUI(THREE, { $, deps: { ...deps, pickSurface: (ndc, cam, fl) => skins.pick(ndc, cam, fl) }, floors, getDesign: () => design, commit: (n, m) => commit(n, m), ui, rooms: skins.rooms });
   // false ceilings take the room's ceiling paint (other finishes would stretch on the boxes)
   const ceilingPaint = (fl, room) => { const f = finishById(S.getFinish(design, fl, room, 'ceiling'), design.custom); return f && (f.kind === 'paint' || (f.kind === 'custom' && f.base === 'paint')) ? skins.material(f) : null; };
   const shop = createLooksAndList({ $, deps, getDesign: () => design, commit: (n, m) => commit(n, m), ui, rooms: skins.rooms, floors, confirmInline: (b, t) => confirmInline(b, t) });

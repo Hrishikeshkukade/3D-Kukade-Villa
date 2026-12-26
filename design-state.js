@@ -185,6 +185,7 @@ export function validate(obj) {
       for (const p of list) if (!p || typeof p.type !== 'string' || ![p.x, p.z, p.w, p.d, p.h].every(Number.isFinite)) { errs.push(`Look ${id} has a damaged piece of furniture on floor ${fl}.`); break; }
     }
   }
+  if (obj.accs != null && (!Array.isArray(obj.accs) || obj.accs.some((t) => !t || typeof t.label !== 'string' || ![t.w, t.d, t.h].every(Number.isFinite)))) errs.push('The file\'s "My accessories" list is damaged.');
   if (!Array.isArray(obj.custom)) errs.push('The file\'s "My finishes" list is damaged.');
   if (!obj.site || typeof obj.site !== 'object') errs.push('The file\'s site measurements are damaged.');
   if (obj.prices != null && (typeof obj.prices !== 'object' || Object.values(obj.prices).some((v) => !(Number.isFinite(v) && v >= 0)))) errs.push('The file\'s prices are damaged.');

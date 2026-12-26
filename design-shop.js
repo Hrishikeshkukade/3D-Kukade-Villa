@@ -6,7 +6,7 @@
 // the budget adds up only the lines that have a price.
 
 import { finishById, describeFinish } from './design-catalog.js';
-import { ITEM_BY_ID } from './design-furniture.js';
+import { ITEM_BY_ID, nameOf } from './design-furniture.js';
 import { FITTINGS, CCT, CEILING_TYPES, perimeter } from './design-ceiling.js';
 
 // Paint: Asian Paints' data sheet for Royale Luxury Matt gives a theoretical spread of 14.5 m² per
@@ -111,13 +111,13 @@ export function shoppingList(design, rooms, { floors = [1, 2, 3] } = {}) {
   for (const n of floors) {
     for (const p of lk.items?.[n] || []) {
       const def = ITEM_BY_ID.get(p.type); if (!def) continue;
-      const key = `item:${p.type}:${p.w}x${p.d}x${p.h}:${p.color || ''}`;
-      const L = line(key, { group: groupOfItem(def), name: def.name, unit: 'pcs', detail: `${p.w} × ${p.d} × ${p.h} mm${p.color ? `, ${p.color}` : ''}${def.wall && p.auto ? ' · made to measure: re-measure on site' : ''}` });
+      const key = `item:${p.type}:${p.w}x${p.d}x${p.h}:${p.color || ''}${p.label ? `:${p.label}:${p.form || ''}` : ''}`;
+      const L = line(key, { group: groupOfItem(def), name: nameOf(p), unit: 'pcs', detail: `${p.w} × ${p.d} × ${p.h} mm${p.color ? `, ${p.color}` : ''}${def.wall && p.auto ? ' · made to measure: re-measure on site' : ''}` });
       L.qty += 1; L.where.add(`${fl(n)} ${roomById.get(roomOf(p, rooms))?.name || ''}`.trim());
     }
   }
 
-  const ORDER = ['Paint', 'Tiles', 'Skirting', 'Wood', 'Stone', 'Wallpaper', 'My finishes', 'False ceiling', 'Lights', 'Fans', 'Furniture', 'Kitchen', 'Bathroom'];
+  const ORDER = ['Paint', 'Tiles', 'Skirting', 'Wood', 'Stone', 'Wallpaper', 'My finishes', 'False ceiling', 'Lights', 'Fans', 'Furniture', 'Kitchen', 'Bathroom', 'Accessories'];
   return [...lines.values()].filter((L) => L.qty > 0)
     .map(({ finish, area, where, ...L }) => ({ ...L, where: [...where].filter(Boolean) }))
     .sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group) || a.name.localeCompare(b.name));
@@ -127,7 +127,7 @@ function groupOf(f) {
   const k = f.kind === 'custom' ? 'custom' : f.kind;
   return { paint: 'Paint', tile: 'Tiles', wood: 'Wood', stone: 'Stone', wallpaper: 'Wallpaper', custom: 'My finishes' }[k] || 'Other';
 }
-function groupOfItem(def) { return def.cat === 'kitchen' ? 'Kitchen' : def.cat === 'bath' ? 'Bathroom' : 'Furniture'; }
+function groupOfItem(def) { return def.cat === 'kitchen' ? 'Kitchen' : def.cat === 'bath' ? 'Bathroom' : def.cat === 'acc' ? 'Accessories' : 'Furniture'; }
 function roomOf(p, rooms) { const r = rooms.find((r) => p.x >= r.x[0] && p.x <= r.x[1] && p.z >= r.z[0] && p.z <= r.z[1]); return r?.id; }
 
 // Budget: price you typed per unit × quantity. Lines without a price are counted, not guessed.

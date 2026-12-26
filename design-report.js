@@ -7,7 +7,7 @@
 // ceiling, lights and fan. Then the shopping list with your prices.
 
 import { finishById, describeFinish } from './design-catalog.js';
-import { ITEM_BY_ID, footprint } from './design-furniture.js';
+import { ITEM_BY_ID, footprint, nameOf } from './design-furniture.js';
 import { FITTINGS, CCT, CEILING_TYPES, beamsIn, luxOf, targetLux } from './design-ceiling.js';
 import { shoppingList, budget, inr } from './design-shop.js';
 import { sqft, fmtFtIn } from './design-rooms.js';
@@ -36,7 +36,7 @@ export function roomPlanSVG(room, items = []) {
     const f = footprint(p); const def = ITEM_BY_ID.get(p.type);
     const x = X(f.z1), y = Y(f.x0), ww = (f.z1 - f.z0) * s, hh = (f.x1 - f.x0) * s;
     g += `<rect x="${x}" y="${y}" width="${ww}" height="${hh}" fill="#e9dfcf" stroke="#8a6b45" stroke-width="1"/>`;
-    if (ww > 26 && hh > 12) g += `<text x="${x + ww / 2}" y="${y + hh / 2 + 3}" font-size="8" text-anchor="middle" fill="#3b2a17">${esc((def?.name || p.type).split(/[,(]/)[0].trim().slice(0, Math.floor(ww / 4.5)))}</text>`;
+    if (ww > 26 && hh > 12) g += `<text x="${x + ww / 2}" y="${y + hh / 2 + 3}" font-size="8" text-anchor="middle" fill="#3b2a17">${esc(nameOf(p).split(/[,(]/)[0].trim().slice(0, Math.floor(ww / 4.5)))}</text>`;
   }
   // overall sizes and the north arrow
   g += `<text x="${X(room.z[1]) + (W * s) / 2}" y="${Y(room.x[0]) - 8}" font-size="10" text-anchor="middle">${W.toFixed(2)} m</text>`;
@@ -82,7 +82,7 @@ export function buildReport(design, rooms, { floors = [1, 2, 3], title = 'Kukade
         const [lo, hi] = targetLux(r.id);
         ceil += `<p><b>Lights:</b> ${L.map((l) => { const f = FITTINGS[l.kind]; return esc(`${f.perMetre ? `${l.metres} m` : `${l.count || 1} ×`} ${f.name}${f.fan ? '' : `, ${CCT[l.cct || 'warm'].name}`}`); }).join('; ')}. About ${luxOf(r, L)} lux (aim ${lo}–${hi}).</p>`;
       }
-      const fur = items.length ? `<table class="r-t"><tr><th>Furniture</th><th>Size W × D × H (mm)</th><th>Colour</th></tr>${items.map((p) => `<tr><td>${esc(ITEM_BY_ID.get(p.type)?.name || p.type)}</td><td>${p.w} × ${p.d} × ${p.h}${p.elev ? ` (from ${p.elev} mm up)` : ''}</td><td>${esc(p.color || '')}</td></tr>`).join('')}</table>` : '';
+      const fur = items.length ? `<table class="r-t"><tr><th>Furniture</th><th>Size W × D × H (mm)</th><th>Colour</th></tr>${items.map((p) => `<tr><td>${esc(nameOf(p))}</td><td>${p.w} × ${p.d} × ${p.h}${p.elev ? ` (from ${p.elev} mm up)` : ''}</td><td>${esc(p.color || '')}</td></tr>`).join('')}</table>` : '';
       html += `<section class="r-room"><h3>${esc(r.name)} <span>${r.width.toFixed(2)} × ${r.depth.toFixed(2)} m · ${sqft(r.floorArea)} sq ft · ${esc(fmtFtIn(r.width))} × ${esc(fmtFtIn(r.depth))}</span></h3>
         <p class="r-small">${esc(siteText(design, r))}</p>
         <div class="r-cols"><div>${roomPlanSVG(r, items)}</div><div>${rows.length ? `<table class="r-t"><tr><th>Surface</th><th>Finish</th><th>Area</th></tr>${rows.join('')}</table>` : ''}${ceil}</div></div>${fur}</section>`;

@@ -8,6 +8,7 @@ import { ITEM_BY_ID, COLORS, DEFAULT_COLOR } from './design-furniture.js';
 export function createPieceBuilder(THREE) {
   const geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0); // unit box, bottom at 0
   const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 20); cyl.translate(0, 0.5, 0);
+  const sph = new THREE.SphereGeometry(0.5, 10, 7); // small round things (flowers, marigolds); low poly on purpose
   const mats = new Map();
   const mat = (color, o = {}) => {
     const k = `${color}|${o.rough ?? 0.7}|${o.metal ?? 0}|${o.opacity ?? 1}|${o.emissive || ''}`;
@@ -103,14 +104,39 @@ export function createPieceBuilder(THREE) {
       case 'plant': can(g, W * 0.35, 0.4, m, 0, 0, 0); { const s = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 8), C.leaf()); s.scale.set(W, H - 0.35, W); s.position.y = 0.35 + (H - 0.35) / 2; s.castShadow = true; g.add(s); } break;
       case 'lamp': can(g, 0.15, 0.03, C.black(), 0, 0, 0); can(g, 0.012, H - 0.3, C.black(), 0, 0.03, 0); can(g, 0.17, 0.28, mat('#f3e7d2', { emissive: '#ffd9a0' }), 0, H - 0.3, 0); break;
       case 'curtain': { const n = Math.max(4, Math.round(W / 0.12)); for (let i = 0; i < n; i++) if (i < n * 0.3 || i > n * 0.7) box(g, W / n * 0.95, H, D * (i % 2 ? 0.6 : 1), m, -W / 2 + (W / n) * (i + 0.5), 0, 0); can(g, 0.012, W, C.steel(), 0, H, 0).rotation.z = Math.PI / 2; break; }
+      // ---------- accessories (no shadows of their own: many small pieces must stay cheap to draw) ----------
+      case 'tlamp': can(g, W * 0.22, 0.03, C.black(), 0, 0, 0); can(g, Math.max(0.01, W * 0.04), H * 0.6, m, 0, 0.03, 0); can(g, W / 2, H * 0.4, mat('#f3e7d2', { emissive: '#ffd9a0' }), 0, H * 0.6, 0); break;
+      case 'vase': case 'fvase': {
+        can(g, W * 0.4, H * 0.55, m, 0, 0, 0); can(g, W * 0.2, H * 0.08, m, 0, H * 0.55, 0);
+        if (def.shape === 'vase') { const fl = [mat('#d8486a', { rough: 0.9 }), mat('#f2c94c', { rough: 0.9 }), mat('#f6f1e7', { rough: 0.9 })]; for (let i = 0; i < 3; i++) ball(g, W * 0.32, fl[i], Math.cos(i * 2.1) * W * 0.18, H * 0.82 + (i % 2) * H * 0.06, Math.sin(i * 2.1) * W * 0.18); ball(g, W * 0.45, C.leaf(), 0, H * 0.72, 0); }
+        else for (let i = 0; i < 3; i++) { const s = can(g, 0.006, H * 0.5, mat('#8a6a43'), (i - 1) * W * 0.12, H * 0.6, 0); s.rotation.z = (i - 1) * 0.25; }
+        break;
+      }
+      case 'frame': { const t = 0.02; const pf = new THREE.Group(); pf.rotation.x = -0.18; g.add(pf); box(pf, W, H, t, m, 0, 0, 0); box(pf, W * 0.8, H * 0.78, 0.002, mat('#cfc7b4', { rough: 0.4 }), 0, H * 0.11, t / 2 + 0.001); box(g, 0.02, H * 0.7, 0.02, m, 0, 0, -D / 2 + 0.01).rotation.x = 0.35; break; }
+      case 'books': { const cols = [col, '#8c2f2f', '#e8e2d6', '#3f5f4a', '#c69a3a']; const n = Math.max(2, Math.round(H / 0.035)); for (let i = 0; i < n; i++) { const o = box(g, W * (0.85 + 0.15 * ((i * 7) % 3) / 2), H / n, D * (0.9 + 0.1 * (i % 2)), mat(cols[i % cols.length], { rough: 0.8 }), 0, (H / n) * i, 0); o.rotation.y = ((i * 5) % 3 - 1) * 0.06; } break; }
+      case 'bowl': { can(g, W / 2, H, m, 0, 0, 0); can(g, W / 2 - 0.015, 0.002, mat('#7fb3c2', { rough: 0.1, opacity: 0.8 }), 0, H * 0.85, 0); const pet = [mat('#e8962e', { rough: 0.9 }), mat('#d8486a', { rough: 0.9 }), mat('#f2c94c', { rough: 0.9 })]; for (let i = 0; i < 5; i++) ball(g, W * 0.14, pet[i % 3], Math.cos(i * 1.26) * W * 0.25, H * 0.9, Math.sin(i * 1.26) * W * 0.25); break; }
+      case 'candles': { box(g, W, 0.015, D, m, 0, 0, 0); const n = Math.max(2, Math.round(W / 0.09)); for (let i = 0; i < n; i++) { const hh = (H - 0.03) * (0.5 + 0.5 * ((i * 3) % n) / n); const x = -W / 2 + (W / n) * (i + 0.5); can(g, Math.min(0.03, W / n * 0.4), hh, mat('#f3ead8', { rough: 0.9 }), x, 0.015, 0); ball(g, 0.018, C.warm(), x, 0.015 + hh + 0.008, 0); } break; }
+      case 'idol': box(g, W, H * 0.12, D, m, 0, 0, 0); can(g, Math.min(W, D) * 0.35, H * 0.55, C.gold(), 0, H * 0.12, 0); ball(g, Math.min(W, D) * 0.55, C.gold(), 0, H * 0.78, 0); break;
+      case 'cushion': { const o = box(g, W * 0.95, H * 0.95, D, mat(col, { rough: 1 }), 0, 0, 0); o.rotation.x = -0.12; break; }
+      case 'basket': box(g, W, H, D, m, 0, 0, 0); box(g, W + 0.01, 0.03, D + 0.01, mat('#5b4129', { rough: 0.9 }), 0, H - 0.03, 0); break;
+      case 'art': { box(g, W, H, D, m, 0, 0, 0); const cv = [col === COLORS.Walnut ? '#e9e1d1' : '#f2eee6', '#c4623a', '#2f5f6f', '#d9b24c']; box(g, W - 0.06, H - 0.06, 0.004, mat(cv[0], { rough: 0.9 }), 0, 0.03, D / 2); box(g, (W - 0.06) * 0.45, (H - 0.06) * 0.5, 0.004, mat(cv[1], { rough: 0.9 }), -W * 0.18, H * 0.12, D / 2 + 0.002); box(g, (W - 0.06) * 0.3, (H - 0.06) * 0.35, 0.004, mat(cv[2], { rough: 0.9 }), W * 0.22, H * 0.45, D / 2 + 0.002); ball(g, Math.min(W, H) * 0.18, mat(cv[3], { rough: 0.9 }), W * 0.2, H * 0.3, D / 2); break; }
+      case 'clock': case 'rmirror': { const r = Math.min(W, H) / 2; const rim = can(g, r, D * 0.6, def.shape === 'clock' ? m : C.gold(), 0, H / 2, b); rim.rotation.x = Math.PI / 2; const face = can(g, r * 0.9, 0.004, def.shape === 'clock' ? C.white() : C.mirror(), 0, H / 2, b + D * 0.6); face.rotation.x = Math.PI / 2;
+        if (def.shape === 'clock') { box(g, 0.008, r * 0.6, 0.004, C.black(), 0, H / 2, b + D * 0.6 + 0.006); box(g, r * 0.45, 0.008, 0.004, C.black(), r * 0.22, H / 2, b + D * 0.6 + 0.006); }
+        break; }
+      case 'wshelf': box(g, W, H, D, m, 0, 0, 0); break;
+      case 'toran': { box(g, W, 0.02, D, C.gold(), 0, H - 0.02, 0); const n = Math.max(4, Math.round(W / 0.075)); const mg = mat('#e8962e', { rough: 0.9 }); for (let i = 0; i < n; i++) { const x = -W / 2 + (W / n) * (i + 0.5); const len = (H - 0.04) * (i % 2 ? 0.55 : 1); ball(g, 0.045, i % 2 ? C.leaf() : mg, x, H - 0.04 - len, 0); if (!(i % 2)) ball(g, 0.04, mg, x, H - 0.04 - len * 0.5, 0); } break; }
+      case 'myacc': if (p.form === 'round') can(g, Math.min(W, D) / 2, H, m, 0, 0, 0); else box(g, W, H, D, m, 0, 0, 0); break;
       default: box(g, W, H, D, m, 0, 0, 0);
     }
+    if (def.cat === 'acc') g.traverse((o) => { o.castShadow = false; });
     return g;
   }
+  // a ball of diameter dia whose centre is at (x, y, z)
+  function ball(g, dia, m, x, y, z) { const o = new THREE.Mesh(sph, m); o.scale.setScalar(dia); o.position.set(x, y, z); g.add(o); return o; }
   function chair(g, w, d, h, m) {
     box(g, w, 0.04, d, m, 0, 0.44, 0); for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.035, 0.44, 0.035, m, sx * (w / 2 - 0.03), 0, sz * (d / 2 - 0.03));
     box(g, w, h - 0.48, 0.03, m, 0, 0.48, -d / 2 + 0.015);
   }
-  function dispose() { geo.dispose(); cyl.dispose(); for (const m of mats.values()) m.dispose(); }
+  function dispose() { geo.dispose(); cyl.dispose(); sph.dispose(); for (const m of mats.values()) m.dispose(); }
   return { build, dispose };
 }
